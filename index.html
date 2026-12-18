@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Order dịch vụ phụ trợ – Cầu hành khách T2 Nội Bài</title>
+<meta name="theme-color" content="#0b3d6e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Order CA">
+<style>
+:root{--navy:#0b3d6e;--blue:#1e5fb3;--sky:#eaf2fc;--org:#e8832a;--orgbg:#fdebdc;--ok:#2e7d32;--warn:#c62828;--line:#dde3ea;--txt:#1b2733;--mut:#7b8794;--card:#f5f6f8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef1f5;color:var(--txt);font-size:16px}
+header{background:var(--navy);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:16px}header small{opacity:.85;font-size:12px}
+main{max-width:640px;margin:0 auto;padding:12px 12px 150px}
+.tab{display:none}.tab.on{display:block}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px;color:var(--navy);display:flex;align-items:center;gap:8px}
+.step{background:var(--navy);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px;color:#33414f}.req{color:var(--warn)}
+input,select,textarea{width:100%;padding:11px 10px;border:1px solid var(--line);border-radius:9px;font-size:16px;background:#fff;color:var(--txt);font-family:inherit}
+input[readonly]{background:#f3f6f9;color:#223}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px;border:0;border-radius:11px;font-size:16px;font-weight:700;cursor:pointer;font-family:inherit}
+.btn-cam{background:var(--sky);color:var(--navy);border:2px dashed var(--blue)}
+.btn-main{background:var(--blue);color:#fff}.btn-main:disabled{background:#9db3cc}
+.btn-sm{width:auto;padding:7px 12px;font-size:13.5px;border-radius:8px}
+.btn-ghost{background:#fff;border:1px solid var(--line);color:var(--blue)}
+.hint{font-size:12.5px;color:var(--mut);margin-top:5px}
+.idcard{display:none;margin-top:10px;gap:10px;align-items:flex-start}
+.idcard img{width:92px;border-radius:8px;border:1px solid var(--line)}
+.status{font-size:13px;margin-top:6px}.status.ok{color:var(--ok)}.status.err{color:var(--warn)}.status.run{color:var(--blue)}
+.svc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px}
+.svc-head{display:flex;align-items:center;gap:10px;font-weight:700}.svc-head input{width:22px;height:22px;flex:none}
+.svc-body{display:none;margin-top:6px}.svc.on{border-color:var(--blue);background:#f8fbff}.svc.on .svc-body{display:block}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.seg button{flex:1;min-width:110px;padding:10px 6px;border:1px solid var(--line);background:#fff;border-radius:9px;font-size:14.5px;font-weight:700;color:#445;font-family:inherit}
+.seg button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.seg input{flex:1;min-width:110px;padding:9px}
+.commit{display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:400}.commit input{width:22px;height:22px;flex:none;margin-top:1px}
+.bar{position:fixed;left:0;right:0;bottom:62px;padding:8px 12px;background:linear-gradient(transparent,#eef1f5 30%)}
+.bar .inner{max-width:640px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;background:none;border:0;padding:8px 0 9px;font-size:11.5px;color:var(--mut);font-family:inherit}
+nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:var(--blue);font-weight:700}
+.toast{position:fixed;left:12px;right:12px;top:70px;max-width:616px;margin:0 auto;padding:14px;border-radius:10px;color:#fff;font-weight:600;display:none;z-index:40;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:30;padding:16px}
+.modal .box{background:#fff;border-radius:14px;padding:20px;max-width:420px;width:100%;text-align:center}
+.big{font-size:22px;font-weight:800;color:var(--navy);margin:8px 0}
+.note{display:none;border-radius:10px;padding:10px;font-size:13.5px;margin-bottom:12px}
+#demoNote{background:#fde7e9;border:1px solid #f5a3ab}#installBox,#iosBox{background:#fff8e1;border:1px solid #ffe082}#queueBox{background:#fff3e0;border:1px solid #ffb74d}
+/* --- camera --- */
+#cam{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+#cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#frame{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:66vw;max-width:340px;aspect-ratio:54/86;border:3px solid #ffc107;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+#frame span{position:absolute;top:-34px;left:0;right:0;text-align:center;color:#fff;font-size:14px;font-weight:600}
+.camctl{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-around;align-items:center}
+.shot{width:74px;height:74px;border-radius:50%;background:#fff;border:6px solid #ffc107}
+.camctl .btn{width:auto;background:rgba(255,255,255,.2);color:#fff;padding:10px 16px}
+/* --- order card (theo mẫu) --- */
+.oc{background:#fff;border:1px solid var(--line);border-left:5px solid var(--org);border-radius:16px;margin-bottom:14px;overflow:hidden}
+.oc.s1{border-left-color:var(--blue)}.oc.s2{border-left-color:var(--ok)}.oc.s3{border-left-color:#9e9e9e;opacity:.7}
+.oc-top{padding:14px 14px 0;display:flex;justify-content:space-between;align-items:flex-start}
+.oc-fl{font-size:22px;font-weight:800;color:var(--blue)}.oc-dt{color:var(--mut);font-size:14px;margin-top:2px}
+.badge{background:var(--orgbg);color:#c0611a;font-weight:700;font-size:13.5px;padding:5px 12px;border-radius:14px;white-space:nowrap}
+.badge.s1{background:#e3eefc;color:var(--blue)}.badge.s2{background:#e3f3e4;color:var(--ok)}.badge.s3{background:#eee;color:#666}
+.fl{display:flex;gap:10px;padding:12px 14px}
+.fl>div{flex:1;background:var(--card);border-radius:12px;padding:10px 12px;min-height:78px;position:relative}
+.fl .lbl{font-size:13px;color:var(--mut)}.fl .no{font-size:19px;font-weight:800;color:var(--blue);margin-top:4px}
+.fl .rt{font-size:13px;color:#556;margin-top:2px}.fl .empty{color:#9bb3d4;font-size:20px;margin-top:4px}
+.stand{position:absolute;right:10px;top:34px;font-weight:800;font-size:17px}
+.stand.hl{background:#f0b26a;color:#fff;border-radius:8px;padding:3px 10px}
+.sv{display:flex;gap:8px;padding:0 14px 12px}
+.sv>div{flex:1;border:1px solid var(--line);border-radius:12px;padding:8px 4px;text-align:center;min-width:0}
+.sv .h{font-size:13px;color:#556}.sv .v{font-weight:800;font-size:14.5px;margin:4px 0}.sv .t{font-size:12.5px;color:var(--mut)}
+.sv .off .h{color:#bbb}.sv .off .v{color:#bbb}
+.oc-ft{background:var(--card);border-top:1px solid var(--line);padding:11px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13.5px;color:#556}
+.oc-ft .acts{display:flex;gap:6px}
+.empty-list{text-align:center;color:var(--mut);padding:30px 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ORDER DỊCH VỤ PHỤ TRỢ – CẦU HÀNH KHÁCH T2</h1>
+  <small>Đội vận hành Cầu hành khách · Cảng HKQT Nội Bài · GPU / Water / PCA order</small>
+</header>
+
+<main>
+<div class="note" id="demoNote">⚠️ Chế độ DEMO: chưa cấu hình API_URL – dữ liệu chỉ lưu thử trên máy này, không gửi BOT.</div>
+<div class="note" id="installBox">📲 <b>Cài ứng dụng lên màn hình chính</b> để lần sau mở nhanh.
+  <button class="btn btn-main" id="installBtn" style="margin-top:8px;padding:10px">Cài đặt ứng dụng</button></div>
+<div class="note" id="iosBox">📲 iPhone: bấm <b>Chia sẻ</b> ⬆️ → <b>Thêm vào MH chính</b> để cài ứng dụng.</div>
+<div class="note" id="queueBox"></div>
+
+<!-- ================= TAB 1: ĐĂNG KÝ ================= -->
+<section class="tab on" id="tabNew">
+  <div class="card">
+    <h2><span class="step">1</span> Người order <span class="req">*</span></h2>
+    <button type="button" class="btn btn-cam" id="camBtn">📷 Quét thẻ người order (Scan ID card)</button>
+    <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+    <div class="hint">Bắt buộc. Đặt thẻ HAN vào khung vàng, tránh lóa đèn. Số thẻ và họ tên được đọc tự động từ thẻ.</div>
+    <div class="idcard" id="idcard" style="display:none"><img id="cardImg" alt="Ảnh thẻ"><div class="status" id="scanStatus"></div></div>
+    <div class="row">
+      <div><label>Số thẻ <span class="req">*</span></label><input id="soThe" readonly placeholder="HAN.xxxxx"></div>
+      <div><label>Hạn thẻ</label><input id="hanThe" readonly placeholder="dd/mm/yyyy"></div>
+    </div>
+    <label>Họ và tên <span class="req">*</span></label><input id="hoTen" readonly>
+    <label>Đơn vị</label><input id="donVi" readonly>
+    <button type="button" class="btn btn-sm btn-ghost" id="editBtn" style="margin-top:8px">✏️ Sửa nếu đọc sai</button>
+    <div class="row">
+      <div><label>Vai trò <span class="req">*</span></label>
+        <select id="vaiTro"><option value="">-- Chọn --</option><option>Hãng hàng không</option><option>Phục vụ mặt đất</option><option>Thợ máy</option><option>Khác</option></select></div>
+      <div><label>Điện thoại</label><input id="sdt" type="tel" inputmode="tel"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">2</span> Chuyến bay & cầu</h2>
+    <div class="row">
+      <div><label>Ngày <span class="req">*</span></label><input id="ngay" type="date"></div>
+      <div><label>Cầu (T2) <span class="req">*</span></label><select id="cau"></select></div>
+    </div>
+    <label>🛬 ĐẾN – số hiệu / chặng</label>
+    <div class="row"><input id="cbDen" placeholder="VD: EY430" class="up"><input id="changDen" placeholder="AUH-HAN" class="up"></div>
+    <label>🛫 ĐI – số hiệu / chặng</label>
+    <div class="row"><input id="cbDi" placeholder="VD: EY431" class="up"><input id="changDi" placeholder="HAN-AUH" class="up"></div>
+    <div class="hint">Nhập ít nhất 01 chuyến (đến hoặc đi).</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">3</span> Dịch vụ <span class="req">*</span></h2>
+    <div id="svcBox"></div>
+    <label>Ghi chú</label><textarea id="ghiChu" rows="2"></textarea>
+  </div>
+
+  <div class="card"><label class="commit"><input type="checkbox" id="camKet"><span>Tôi xác nhận thông tin order chính xác và chịu trách nhiệm về dịch vụ đã đăng ký. <i>(I confirm this order.)</i></span></label></div>
+  <div class="bar"><div class="inner"><button class="btn btn-main" id="sendBtn">📤 GỬI ORDER</button></div></div>
+</section>
+
+<!-- ================= TAB 2: ORDER CỦA TÔI ================= -->
+<section class="tab" id="tabMine">
+  <div class="row" style="margin-bottom:10px;align-items:center"><b>Order của tôi</b><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadMine()">↻ Làm mới</button></div>
+  <div id="mineList"></div>
+</section>
+
+<!-- ================= TAB 3: NHÂN VIÊN CẦU ================= -->
+<section class="tab" id="tabStaff">
+  <div class="card" id="pinBox">
+    <h2>🔐 Dành cho nhân viên cầu hành khách</h2>
+    <div class="row"><div><label>Mã PIN</label><input id="pin" type="password" inputmode="numeric"></div>
+    <div><label>Tên NV</label><input id="nvName" placeholder="Tên người xác nhận"></div></div>
+    <button class="btn btn-main" style="margin-top:10px" onclick="staffLogin()">Vào danh sách</button>
+  </div>
+  <div id="staffArea" style="display:none">
+    <div class="row" style="align-items:center;margin-bottom:10px">
+      <input id="staffDate" type="date"><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadStaff()">↻</button>
+      <select id="staffFilter" style="flex:1"><option value="">Tất cả</option><option>Chờ xác nhận</option><option>Đã xác nhận</option><option>Hoàn thành</option><option>Hủy</option></select>
+    </div>
+    <div id="staffList"></div>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button class="on" data-tab="tabNew"><b>＋</b>Order mới</button>
+  <button data-tab="tabMine"><b>📋</b>Order của tôi</button>
+  <button data-tab="tabStaff"><b>👷</b>NV cầu</button>
+</nav>
+
+<div id="cam"><video id="video" playsinline autoplay muted></video>
+  <div id="frame"><span>Đặt thẻ HAN vào khung</span></div>
+  <div class="camctl"><button class="btn" onclick="closeCam()">Hủy</button><button class="shot" id="shotBtn" aria-label="Chụp"></button><button class="btn" onclick="closeCam();$('camInput').click()">Ảnh</button></div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="okModal"><div class="box">
+  <div style="font-size:44px">✅</div><b>Đã gửi order – Chờ xác nhận</b>
+  <div class="big" id="okCode"></div>
+  <div class="hint">BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Order của tôi”.</div>
+  <button class="btn btn-main" style="margin-top:14px" onclick="newOrder()">Order mới</button>
+</div></div>
+
+<script>
+/* ================== CẤU HÌNH ================== */
+const API_URL = "";           // URL Web App Apps Script (…/exec)
+const APP_KEY = "CA4-NIA";    // trùng APP_KEY trong Script Properties
+const CAU_T2 = [2,3,4,5,6,7,8,12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33];
+const SVC = [
+  {k:"dien", ic:"⚡", ten:"Điện (GPU 400Hz)", loai:["180KVA"], khac:true},
+  {k:"nuoc", ic:"💧", ten:"Nước sạch",        loai:["Above 200 seats","Under 200 seats"]},
+  {k:"khi",  ic:"🌬", ten:"Khí (PCA)",         loai:["90T","45T"]}
+];
+/* =============================================== */
+const $ = id => document.getElementById(id);
+const QKEY="orderQueue_v2", PKEY="orderProfile_v2", MKEY="myOrders_v2", DKEY="demoOrders_v2";
+let cardDataUrl="", ocrRaw="", nguon="Tự đọc", stream=null;
+const ST = {"Chờ xác nhận":0,"Đã xác nhận":1,"Hoàn thành":2,"Hủy":3};
+const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const ls = (k,v) => v===undefined ? JSON.parse(localStorage.getItem(k)||"null") : localStorage.setItem(k,JSON.stringify(v));
+if (!API_URL) $("demoNote").style.display="block";
+
+/* ---------- Khởi tạo form ---------- */
+$("cau").innerHTML = '<option value="">--</option>' + CAU_T2.map(c=>`<option value="${c}">Cầu ${String(c).padStart(2,"0")}</option>`).join("");
+$("ngay").value = today(); $("staffDate").value = today();
+$("svcBox").innerHTML = SVC.map(s=>`
+  <div class="svc" id="svc_${s.k}">
+    <div class="svc-head"><input type="checkbox" id="chk_${s.k}"> ${s.ic} ${s.ten}</div>
+    <div class="svc-body">
+      <div class="seg" id="seg_${s.k}">${s.loai.map((l,i)=>`<button type="button" data-v="${l}" class="${i===0?"on":""}">${l}</button>`).join("")}
+        ${s.khac?`<input id="khac_${s.k}" placeholder="Loại khác">`:""}</div>
+      <div class="row"><div><label>Từ</label><input type="time" id="tu_${s.k}"></div><div><label>Đến</label><input type="time" id="den_${s.k}"></div></div>
+    </div></div>`).join("");
+SVC.forEach(s=>{
+  $("chk_"+s.k).onchange = e => $("svc_"+s.k).classList.toggle("on", e.target.checked);
+  $("seg_"+s.k).querySelectorAll("button").forEach(b=>b.onclick=()=>{ $("seg_"+s.k).querySelectorAll("button").forEach(x=>x.classList.remove("on")); b.classList.add("on"); if($("khac_"+s.k)) $("khac_"+s.k).value=""; });
+  if ($("khac_"+s.k)) $("khac_"+s.k).oninput = e => { if(e.target.value) $("seg_"+s.k).querySelectorAll("button").forEach(x=>x.classList.remove("on")); };
+});
+document.querySelectorAll(".up").forEach(i=>i.addEventListener("input",()=>i.value=i.value.toUpperCase().replace(/\s/g,"")));
+// Gợi ý chặng
+$("cbDi").addEventListener("change",()=>{ if($("cbDi").value && !$("changDi").value) $("changDi").value="HAN-"; });
+$("cbDen").addEventListener("change",()=>{ if($("cbDen").value && !$("changDen").value) $("changDen").value="-HAN"; });
+const prof = ls(PKEY); if (prof){ $("vaiTro").value=prof.vaiTro||""; $("sdt").value=prof.sdt||""; $("nvName").value=prof.nv||""; }
+
+/* ---------- Điều hướng ---------- */
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id===b.dataset.tab));
+  if (b.dataset.tab==="tabMine") loadMine();
+  window.scrollTo(0,0);
+});
+
+/* ---------- Camera có khung căn thẻ ---------- */
+$("camBtn").onclick = async () => {
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    $("video").srcObject = stream; $("cam").style.display="flex";
+  }catch(e){ $("camInput").click(); }   // không mở được camera trực tiếp → dùng camera hệ thống
+};
+function closeCam(){ $("cam").style.display="none"; if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null; }
+$("shotBtn").onclick = () => {
+  const v=$("video"), fr=$("frame").getBoundingClientRect(), vr=v.getBoundingClientRect();
+  // quy đổi khung trên màn hình → toạ độ khung hình video (object-fit: cover)
+  const sc=Math.max(vr.width/v.videoWidth, vr.height/v.videoHeight);
+  const ox=(v.videoWidth*sc-vr.width)/2, oy=(v.videoHeight*sc-vr.height)/2;
+  const pad=0.04, sx=(fr.left-vr.left+ox)/sc, sy=(fr.top-vr.top+oy)/sc, sw=fr.width/sc, sh=fr.height/sc;
+  const x=Math.max(0,sx-sw*pad), y=Math.max(0,sy-sh*pad), w=Math.min(v.videoWidth-x,sw*(1+2*pad)), h=Math.min(v.videoHeight-y,sh*(1+2*pad));
+  const c=document.createElement("canvas"), k=Math.min(1,1400/h); c.width=w*k; c.height=h*k;
+  c.getContext("2d").drawImage(v,x,y,w,h,0,0,c.width,c.height);
+  closeCam(); gotCard(c.toDataURL("image/jpeg",0.88));
+};
+$("camInput").onchange = async e => { const f=e.target.files[0]; if(f) gotCard(await compress(f,1400,0.88)); e.target.value=""; };
+function compress(file,max,q){ return new Promise(r=>{ const img=new Image(),u=URL.createObjectURL(file); img.onload=()=>{ const s=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement("canvas"); c.width=img.width*s; c.height=img.height*s; c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); r(c.toDataURL("image/jpeg",q)); }; img.src=u; }); }
+
+async function gotCard(dataUrl){
+  cardDataUrl=dataUrl; nguon="Tự đọc"; setRO(true);
+  ["soThe","hoTen","donVi","hanThe"].forEach(i=>$(i).value="");
+  $("cardImg").src=dataUrl; $("idcard").style.display="flex";
+  const st=$("scanStatus");
+  if (!API_URL){ st.className="status err"; st.textContent="DEMO: chưa có máy chủ đọc thẻ – bấm “Sửa” để nhập."; return; }
+  st.className="status run"; st.textContent="⏳ Đang đọc thẻ...";
+  try{
+    const r = await api({action:"scan", anhThe:dataUrl});
+    if(!r.ok) throw new Error(r.error);
+    $("soThe").value=r.soThe||""; $("hoTen").value=r.hoTen||""; $("donVi").value=r.donVi||""; $("hanThe").value=r.hanThe||""; ocrRaw=r.raw||"";
+    if (r.soThe && r.hoTen){ st.className="status ok"; st.textContent="✔ Đã đọc thẻ. Kiểm tra lại số thẻ, họ tên."; }
+    else { st.className="status err"; st.textContent="Chưa đọc đủ thông tin – chụp lại (tránh lóa) hoặc bấm “Sửa”."; }
+    checkExpiry();
+  }catch(e){ st.className="status err"; st.textContent="Không đọc được thẻ ("+e.message+"). Chụp lại hoặc bấm “Sửa”."; }
+}
+function setRO(ro){ ["soThe","hoTen","donVi","hanThe"].forEach(i=>$(i).readOnly=ro); }
+$("editBtn").onclick=()=>{ if(!cardDataUrl) return toast("Quét thẻ trước khi sửa.","#c62828"); setRO(false); nguon="Sửa tay"; $("hoTen").focus(); };
+function dmy(s){ const m=String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m?`${m[3]}-${m[2]}-${m[1]}`:""; }
+function checkExpiry(){ const h=dmy($("hanThe").value); if(h && h<$("ngay").value){ toast("⚠️ Thẻ đã hết hạn ("+$("hanThe").value+") – không thể order.","#c62828"); return false; } return true; }
+
+/* ---------- Gửi order ---------- */
+$("sendBtn").onclick = async () => {
+  const err=validate(); if(err) return toast(err,"#c62828");
+  const p=collect();
+  ls(PKEY,{vaiTro:p.vaiTro,sdt:p.sdt,nv:$("nvName").value});
+  $("sendBtn").disabled=true; $("sendBtn").textContent="⏳ Đang gửi...";
+  try{
+    let id;
+    if (!API_URL){ id="DEMO-"+String(Date.now()).slice(-4); const d=ls(DKEY)||[]; d.unshift(toItem(p,id)); ls(DKEY,d.slice(0,30)); }
+    else { const r=await api(p); if(!r.ok) throw new Error(r.error); id=r.orderId; }
+    remember(p.clientId); showOK(id);
+  }catch(e){
+    if(!navigator.onLine||/fetch|network|load/i.test(e.message)){ enqueue(p); remember(p.clientId); toast("Mất kết nối – order đã lưu trên máy, sẽ TỰ GỬI khi có mạng.","#ef6c00"); }
+    else toast("Gửi không thành công: "+e.message,"#c62828");
+  }finally{ $("sendBtn").disabled=false; $("sendBtn").textContent="📤 GỬI ORDER"; }
+};
+function validate(){
+  if(!cardDataUrl) return "Bắt buộc quét thẻ người order.";
+  if(!$("soThe").value.trim()||!$("hoTen").value.trim()) return "Chưa có số thẻ / họ tên – chụp lại thẻ hoặc bấm “Sửa”.";
+  if(!checkExpiry()) return "Thẻ đã hết hạn.";
+  if(!$("vaiTro").value) return "Chọn vai trò người order.";
+  if(!$("ngay").value||!$("cau").value) return "Chọn ngày và cầu.";
+  if(!$("cbDen").value&&!$("cbDi").value) return "Nhập ít nhất 01 chuyến bay (đến hoặc đi).";
+  if(!SVC.some(s=>$("chk_"+s.k).checked)) return "Chọn ít nhất 01 dịch vụ (Điện / Nước / Khí).";
+  for(const s of SVC) if($("chk_"+s.k).checked){
+    if(!loai(s.k)) return "Chọn loại "+s.ten+".";
+    if(!$("tu_"+s.k).value||!$("den_"+s.k).value) return "Nhập giờ từ – đến cho "+s.ten+".";
+  }
+  if(!$("camKet").checked) return "Vui lòng tích ô xác nhận.";
+  return "";
+}
+function loai(k){ const b=$("seg_"+k).querySelector("button.on"); const kh=$("khac_"+k); return (kh&&kh.value.trim())||(b?b.dataset.v:""); }
+function collect(){
+  const v=id=>$(id).value.trim(), sv=k=>$("chk_"+k).checked?{loai:loai(k),tu:v("tu_"+k),den:v("den_"+k)}:null;
+  return { key:APP_KEY, action:"submit", clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
+    soThe:v("soThe").toUpperCase(), hoTen:v("hoTen"), donVi:v("donVi"), hanThe:v("hanThe"), nguon, vaiTro:v("vaiTro"), sdt:v("sdt"),
+    ngay:v("ngay"), cau:v("cau"), cbDen:v("cbDen"), changDen:v("changDen").replace(/^-HAN$/,""), cbDi:v("cbDi"), changDi:v("changDi").replace(/^HAN-$/,""),
+    dien:sv("dien"), nuoc:sv("nuoc"), khi:sv("khi"), ghiChu:v("ghiChu"), anhThe:cardDataUrl, ocrText:ocrRaw.slice(0,1500), thietBi:navigator.userAgent.slice(0,150) };
+}
+function newOrder(){ // giữ người order, xóa phần chuyến bay/dịch vụ
+  $("okModal").style.display="none";
+  ["cbDen","changDen","cbDi","changDi","ghiChu","cau"].forEach(i=>$(i).value="");
+  SVC.forEach(s=>{ $("chk_"+s.k).checked=false; $("svc_"+s.k).classList.remove("on"); $("tu_"+s.k).value=""; $("den_"+s.k).value=""; });
+  $("camKet").checked=false; window.scrollTo(0,0);
+}
+function api(body){ return fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(Object.assign({key:APP_KEY},body))}).then(r=>r.json()); }
+function remember(cid){ const m=ls(MKEY)||[]; m.unshift(cid); ls(MKEY,m.slice(0,50)); }
+
+/* ---------- Hàng đợi khi mất mạng ---------- */
+function enqueue(p){ const q=ls(QKEY)||[]; q.push(p); ls(QKEY,q); showQueue(); }
+function showQueue(){ const q=ls(QKEY)||[]; $("queueBox").style.display=q.length?"block":"none"; $("queueBox").textContent=`⏳ ${q.length} order chưa gửi được – đang chờ mạng.`; }
+async function flushQueue(){ if(!API_URL||!navigator.onLine) return; const q=ls(QKEY)||[]; if(!q.length) return; const left=[];
+  for(const p of q){ try{ const r=await api(p); r.ok?toast("Đã gửi bù order "+r.orderId,"#2e7d32"):left.push(p); }catch(e){ left.push(p); } }
+  ls(QKEY,left); showQueue(); }
+window.addEventListener("online",flushQueue); showQueue(); flushQueue();
+
+/* ---------- Thẻ order (theo mẫu) ---------- */
+function toItem(p,id){ return {id,gui:new Date().toTimeString().slice(0,5)+" "+new Date().toLocaleDateString("vi-VN").slice(0,5),soThe:p.soThe,hoTen:p.hoTen,
+  ngay:p.ngay.split("-").reverse().join("/"),cau:p.cau,cbDen:p.cbDen,changDen:p.changDen,cbDi:p.cbDi,changDi:p.changDi,dien:p.dien,nuoc:p.nuoc,khi:p.khi,trangThai:"Chờ xác nhận",clientId:p.clientId}; }
+function renderCard(o, mode){
+  const s=ST[o.trangThai]??0, cau=String(o.cau).padStart(2,"0");
+  const fl=(lbl,ic,no,rt)=>`<div><div class="lbl">${ic} ${lbl}</div>${no?`<div class="no">${no}</div><div class="rt">${rt||""}</div><span class="stand">${cau}</span>`:`<div class="empty">—</div>`}</div>`;
+  const sv=(ic,t,x)=>x?`<div><div class="h">${ic} ${t}</div><div class="v">${x.loai}</div><div class="t">${x.tu} - ${x.den}</div><div class="t">${o.ngay}</div></div>`:`<div class="off"><div class="h">${ic} ${t}</div><div class="v">—</div></div>`;
+  let acts="";
+  if(mode==="mine" && s===0) acts=`<button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelOrder('${o.clientId}')">🗑 Hủy</button>`;
+  if(mode==="staff"){ if(s===0) acts=`<button class="btn btn-sm btn-main" onclick="setStatus('${o.id}','Đã xác nhận')">✔ Xác nhận</button>`;
+    else if(s===1) acts=`<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="setStatus('${o.id}','Hoàn thành')">🏁 Hoàn thành</button>`; }
+  return `<div class="oc s${s}">
+    <div class="oc-top"><div><div class="oc-fl">${o.cbDi||o.cbDen}</div><div class="oc-dt">${o.ngay} · ${o.id}</div></div><span class="badge s${s}">${o.trangThai}</span></div>
+    <div class="fl">${fl("ĐẾN","🛬",o.cbDen,o.changDen)}${fl("ĐI","🛫",o.cbDi,o.changDi)}</div>
+    <div class="sv">${sv("⚡","Điện",o.dien)}${sv("💧","Nước",o.nuoc)}${sv("🌬","Khí",o.khi)}</div>
+    <div class="oc-ft"><span>${o.soThe} - ${o.hoTen} · ${o.gui}${o.nv?" · NV: "+o.nv:""}</span><span class="acts">${acts}</span></div></div>`;
+}
+async function loadMine(){
+  const box=$("mineList"), ids=ls(MKEY)||[];
+  if(!API_URL){ const d=ls(DKEY)||[]; box.innerHTML=d.length?d.map(o=>renderCard(o,"mine")).join(""):'<div class="empty-list">Chưa có order.</div>'; return; }
+  if(!ids.length){ box.innerHTML='<div class="empty-list">Chưa có order nào từ máy này.</div>'; return; }
+  box.innerHTML='<div class="empty-list">⏳ Đang tải...</div>';
+  try{ const r=await api({action:"mine",clientIds:ids}); box.innerHTML=r.items.length?r.items.map(o=>renderCard(o,"mine")).join(""):'<div class="empty-list">Chưa có order.</div>'; }
+  catch(e){ box.innerHTML='<div class="empty-list">Không tải được – kiểm tra kết nối.</div>'; }
+}
+async function cancelOrder(cid){
+  if(!confirm("Hủy order này?")) return;
+  if(!API_URL){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.clientId===cid?Object.assign(o,{trangThai:"Hủy"}):o)); return loadMine(); }
+  const r=await api({action:"cancel",clientId:cid}); r.ok?toast("Đã hủy order.","#2e7d32"):toast(r.error,"#c62828"); loadMine();
+}
+
+/* ---------- Nhân viên cầu ---------- */
+let staffItems=[];
+async function staffLogin(){ if(!$("nvName").value.trim()) return toast("Nhập tên NV.","#c62828"); ls(PKEY,Object.assign(ls(PKEY)||{},{nv:$("nvName").value})); await loadStaff(true); }
+async function loadStaff(first){
+  const box=$("staffList");
+  if(!API_URL){ $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=ls(DKEY)||[]; return drawStaff(); }
+  box.innerHTML='<div class="empty-list">⏳ Đang tải...</div>';
+  const r=await api({action:"list",pin:$("pin").value,date:$("staffDate").value.split("-").reverse().join("/")}).catch(e=>({ok:false,error:"Mất kết nối"}));
+  if(!r.ok){ if(first) return toast(r.error,"#c62828"); box.innerHTML=`<div class="empty-list">${r.error}</div>`; return; }
+  $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=r.items; drawStaff();
+}
+function drawStaff(){ const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
+  $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có order.</div>'; }
+$("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
+async function setStatus(id,st){
+  if(!API_URL){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.id===id?Object.assign(o,{trangThai:st,nv:$("nvName").value}):o)); staffItems=ls(DKEY); return drawStaff(); }
+  const r=await api({action:"confirm",pin:$("pin").value,orderId:id,nv:$("nvName").value,status:st});
+  r.ok?toast(id+" → "+st,"#2e7d32"):toast(r.error,"#c62828"); loadStaff();
+}
+
+/* ---------- Tiện ích & PWA ---------- */
+function toast(m,c){ const t=$("toast"); t.textContent=m; t.style.background=c; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",4500); }
+function showOK(id){ $("okCode").textContent=id; $("okModal").style.display="flex"; }
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+let deferred; window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferred=e; $("installBox").style.display="block"; });
+$("installBtn").onclick=async()=>{ if(!deferred) return; deferred.prompt(); await deferred.userChoice; $("installBox").style.display="none"; };
+if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !(matchMedia("(display-mode: standalone)").matches||navigator.standalone)) $("iosBox").style.display="block";
+</script>
+</body>
+</html>

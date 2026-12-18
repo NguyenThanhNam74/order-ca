@@ -1,0 +1,16 @@
+{
+  "name": "Order dịch vụ phụ trợ – Cầu hành khách NIA",
+  "short_name": "Order CA",
+  "description": "Đăng ký sử dụng dịch vụ Điện 400Hz, Nước sạch, Khí PCA tại cầu hành khách Cảng HKQT Nội Bài",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f6fa",
+  "theme_color": "#0b3d6e",
+  "lang": "vi",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
