@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Order dịch vụ phụ trợ – Cầu hành khách T2 Nội Bài</title>
+<title>Phiếu yêu cầu cung cấp dịch vụ phụ trợ – Cầu hành khách T2 Nội Bài</title>
 <meta name="theme-color" content="#0b3d6e">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Order CA">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Phiếu YC CA">
 <style>
 :root{--navy:#0b3d6e;--blue:#1e5fb3;--sky:#eaf2fc;--org:#e8832a;--orgbg:#fdebdc;--ok:#2e7d32;--warn:#c62828;--line:#dde3ea;--txt:#1b2733;--mut:#7b8794;--card:#f5f6f8}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -59,7 +59,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 .camctl{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-around;align-items:center}
 .shot{width:74px;height:74px;border-radius:50%;background:#fff;border:6px solid #ffc107}
 .camctl .btn{width:auto;background:rgba(255,255,255,.2);color:#fff;padding:10px 16px}
-/* --- order card (theo mẫu) --- */
+/* --- phiếu card (theo mẫu) --- */
 .oc{background:#fff;border:1px solid var(--line);border-left:5px solid var(--org);border-radius:16px;margin-bottom:14px;overflow:hidden}
 .oc.s1{border-left-color:var(--blue)}.oc.s2{border-left-color:var(--ok)}.oc.s3{border-left-color:#9e9e9e;opacity:.7}
 .oc-top{padding:14px 14px 0;display:flex;justify-content:space-between;align-items:flex-start}
@@ -113,8 +113,8 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 </head>
 <body>
 <header>
-  <h1>ORDER DỊCH VỤ PHỤ TRỢ – CẦU HÀNH KHÁCH T2</h1>
-  <small>Đội vận hành Cầu hành khách · Cảng HKQT Nội Bài · GPU / Water / PCA order</small>
+  <h1>PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ</h1>
+  <small>Cầu hành khách T2 · Cảng HKQT Nội Bài · Ground support service request (GPU / Water / PCA)</small>
 </header>
 
 <main>
@@ -126,11 +126,11 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 
 <!-- ================= TAB 1: ĐĂNG KÝ ================= -->
 <section class="tab on" id="tabNew">
-  <div class="editbar" id="editBar">✏️ Đang <b>SỬA order <span id="editId"></span></b> – gửi lại sẽ thay thế order cũ.
+  <div class="editbar" id="editBar">✏️ Đang <b>SỬA phiếu <span id="editId"></span></b> – gửi lại sẽ thay thế phiếu cũ.
     <button class="btn btn-sm btn-ghost" style="margin-top:6px" onclick="cancelEdit()">Bỏ sửa</button></div>
   <div class="card">
-    <h2><span class="step">1</span> Người order <span class="req">*</span></h2>
-    <button type="button" class="btn btn-cam" id="camBtn">📷 Quét thẻ người order (Scan ID card)</button>
+    <h2><span class="step">1</span> Người yêu cầu <span class="req">*</span></h2>
+    <button type="button" class="btn btn-cam" id="camBtn">📷 Quét thẻ người yêu cầu (Scan ID card)</button>
     <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
     <div class="hint">Bắt buộc. Đặt thẻ HAN vào khung vàng, tránh lóa đèn. Số thẻ và họ tên được đọc tự động từ thẻ.</div>
     <div class="idcard" id="idcard" style="display:none"><img id="cardImg" alt="Ảnh thẻ"><div class="status" id="scanStatus"></div></div>
@@ -181,45 +181,52 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
     <label>Ghi chú</label><textarea id="ghiChu" rows="2"></textarea>
   </div>
 
-  <div class="card"><label class="commit"><input type="checkbox" id="camKet"><span>Tôi xác nhận thông tin order chính xác và chịu trách nhiệm về dịch vụ đã đăng ký. <i>(I confirm this order.)</i></span></label></div>
-  <div class="bar"><div class="inner"><button class="btn btn-main" id="sendBtn">📤 GỬI ORDER</button></div></div>
+  <div class="card"><label class="commit"><input type="checkbox" id="camKet"><span>Tôi xác nhận thông tin phiếu chính xác và chịu trách nhiệm về dịch vụ đã đăng ký. <i>(I confirm this service request.)</i></span></label></div>
+  <div class="bar"><div class="inner"><button class="btn btn-main" id="sendBtn">📤 GỬI PHIẾU YÊU CẦU</button></div></div>
 </section>
 
-<!-- ================= TAB 2: ORDER CỦA TÔI ================= -->
+<!-- ================= TAB 2: PHIẾU CỦA TÔI ================= -->
 <section class="tab" id="tabMine">
   <div class="card">
-    <h2>🔎 Tìm order theo số hiệu chuyến bay</h2>
-    <div class="hint">Dùng khi cần SỬA / HỦY order đã gửi từ máy khác hoặc do đồng nghiệp gửi. Phải quét thẻ HAN của người sửa/hủy (mục 1 – Order mới).</div>
+    <h2>🔎 Tìm phiếu theo số hiệu chuyến bay</h2>
+    <div class="hint">Dùng khi cần SỬA / HỦY phiếu đã gửi từ máy khác hoặc do đồng nghiệp gửi. Phải quét thẻ HAN của người sửa/hủy (mục 1 – tab Gửi phiếu YC).</div>
     <div class="row"><div><label>Ngày bay</label><input id="fNgay" type="date"></div><div><label>Số hiệu CB</label><input id="fCb" class="up" placeholder="VD: VN245"></div></div>
     <button class="btn btn-main" style="margin-top:10px" onclick="findFlight()">Tìm</button>
     <div id="foundList" style="margin-top:10px"></div>
   </div>
-  <div class="row" style="margin-bottom:10px;align-items:center"><b>Order của tôi</b><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadMine()">↻ Làm mới</button></div>
+  <div class="row" style="margin-bottom:10px;align-items:center"><b>Phiếu của tôi</b><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadMine()">↻ Làm mới</button></div>
   <div id="mineList"></div>
 </section>
 
 <!-- ================= TAB 3: NHÂN VIÊN CẦU ================= -->
 <section class="tab" id="tabStaff">
   <div class="card" id="pinBox">
-    <h2>🔐 Dành cho nhân viên cầu hành khách</h2>
+    <h2>🔐 Trực Đội / NV cầu hành khách – Tiếp nhận yêu cầu</h2>
     <div class="row"><div><label>Mã PIN</label><input id="pin" type="password" inputmode="numeric"></div>
-    <div><label>Tên NV</label><input id="nvName" placeholder="Tên người xác nhận"></div></div>
+    <div><label>Họ tên (Trực Đội / NV)</label><input id="nvName" placeholder="Tên người tiếp nhận"></div></div>
+    <label class="commit" style="margin-top:8px"><input type="checkbox" id="pinNho" checked><span>Ghi nhớ PIN trên máy này (máy cá nhân của NV)</span></label>
     <button class="btn btn-main" style="margin-top:10px" onclick="staffLogin()">Vào danh sách</button>
+  </div>
+  <div id="tnBox" style="display:none" class="card">
+    <h2>📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
+    <div id="pcWrap"><label>NV được phân công cấp (không bắt buộc – Trực Đội chuyển tiếp nhóm CA2)</label>
+    <input id="pcName" list="nvDs" placeholder="Chọn / gõ tên NV thực hiện" style="margin-bottom:10px"></div>
+    <button class="btn btn-main" style="font-size:18px;padding:16px" id="tnBtn">✅ TIẾP NHẬN YÊU CẦU</button>
   </div>
   <div id="staffArea" style="display:none">
     <div class="row" style="align-items:center;margin-bottom:10px">
       <input id="staffDate" type="date"><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadStaff()">↻</button>
-      <select id="staffFilter" style="flex:1"><option value="">Tất cả</option><option>Chờ xác nhận</option><option>Đã xác nhận</option><option>Hoàn thành</option><option>Hủy</option></select>
+      <select id="staffFilter" style="flex:1"><option value="">Tất cả</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Hủy</option></select>
     </div>
-    <div id="staffList"></div>
+    <div id="staffList"></div><datalist id="nvDs"></datalist>
   </div>
 </section>
 </main>
 
 <nav>
-  <button class="on" data-tab="tabNew"><b>＋</b>Order mới</button>
-  <button data-tab="tabMine"><b>📋</b>Order của tôi</button>
-  <button data-tab="tabStaff"><b>👷</b>NV cầu</button>
+  <button class="on" data-tab="tabNew"><b>📤</b>Gửi phiếu YC</button>
+  <button data-tab="tabMine"><b>📋</b>Phiếu của tôi</button>
+  <button data-tab="tabStaff"><b>✅</b>Tiếp nhận YC</button>
 </nav>
 
 <div id="cam"><video id="video" playsinline autoplay muted></video>
@@ -231,15 +238,15 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <b style="font-size:16px">🏁 Hoàn thành – ghi THỰC TẾ cấp</b>
   <div class="hint" id="ttInfo"></div>
   <div id="ttBody"></div>
-  <div class="hint">Đã điền sẵn theo order – sửa lại nếu thực tế khác (đổi loại, giờ mở/đóng, lượng nước, cấp thêm hoặc không cấp). Chênh lệch sẽ được báo nhóm CA4 và dùng đối khớp ERP.</div>
+  <div class="hint">Đã điền sẵn theo phiếu – sửa lại nếu thực tế khác (đổi loại, giờ mở/đóng, lượng nước, cấp thêm hoặc không cấp). Chênh lệch sẽ được báo nhóm CA4 và dùng đối khớp ERP.</div>
   <div class="row" style="margin-top:12px"><button class="btn btn-ghost" onclick="$('ttModal').style.display='none'">Đóng</button>
     <button class="btn btn-main" style="background:#2e7d32" onclick="saveThucTe()">Lưu hoàn thành</button></div>
 </div></div>
 <div class="modal" id="okModal"><div class="box">
-  <div style="font-size:44px">✅</div><b>Đã gửi order – Chờ xác nhận</b>
+  <div style="font-size:44px">✅</div><b>Đã gửi phiếu yêu cầu – Chờ tiếp nhận</b>
   <div class="big" id="okCode"></div>
-  <div class="hint">BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Order của tôi”.</div>
-  <button class="btn btn-main" style="margin-top:14px" onclick="newOrder()">Order mới</button>
+  <div class="hint">BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.</div>
+  <button class="btn btn-main" style="margin-top:14px" onclick="newOrder()">Gửi phiếu mới</button>
 </div></div>
 
 <script>
@@ -259,7 +266,7 @@ const IN_GAS = typeof google!=="undefined" && google.script && google.script.run
 const ONLINE = !!(IN_GAS || API_URL);
 const QKEY="orderQueue_v2", PKEY="orderProfile_v2", MKEY="myOrders_v2", DKEY="demoOrders_v2";
 let cardDataUrl="", ocrRaw="", nguon="Tự đọc", stream=null;
-const ST = {"Chờ xác nhận":0,"Đã xác nhận":1,"Hoàn thành":2,"Hủy":3,"Không thực hiện":3,"Báo ảo":4};
+const ST = {"Chờ tiếp nhận":0,"Đã tiếp nhận":1,"Hoàn thành":2,"Hủy":3,"Không thực hiện":3,"Báo ảo":4};
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const ls = (k,v) => v===undefined ? JSON.parse(localStorage.getItem(k)||"null") : localStorage.setItem(k,JSON.stringify(v));
 if (!ONLINE) $("demoNote").style.display="block";
@@ -402,9 +409,9 @@ async function gotCard(dataUrl){
 function setRO(ro){ ["soThe","hoTen","donVi","hanThe"].forEach(i=>$(i).readOnly=ro); }
 $("editBtn").onclick=()=>{ if(!cardDataUrl) return toast("Quét thẻ trước khi sửa.","#c62828"); setRO(false); nguon="Sửa tay"; $("hoTen").focus(); };
 function dmy(s){ const m=String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m?`${m[3]}-${m[2]}-${m[1]}`:""; }
-function checkExpiry(){ const h=dmy($("hanThe").value); if(h && h<$("ngay").value){ toast("⚠️ Thẻ đã hết hạn ("+$("hanThe").value+") – không thể order.","#c62828"); return false; } return true; }
+function checkExpiry(){ const h=dmy($("hanThe").value); if(h && h<$("ngay").value){ toast("⚠️ Thẻ đã hết hạn ("+$("hanThe").value+") – không thể gửi phiếu.","#c62828"); return false; } return true; }
 
-/* ---------- Gửi order ---------- */
+/* ---------- Gửi phiếu ---------- */
 $("sendBtn").onclick = async () => {
   const err=validate(); if(err) return toast(err,"#c62828");
   const p=collect();
@@ -416,16 +423,16 @@ $("sendBtn").onclick = async () => {
     else { const r=await api(p); if(!r.ok) throw new Error(r.error); id=r.orderId; }
     remember(p.clientId); showOK(id); if(editing){ toast("Đã sửa: "+editing.id+" → "+id,"#2e7d32"); cancelEdit(true); }
   }catch(e){
-    if(!editing && (!navigator.onLine||/fetch|network|load/i.test(e.message))){ enqueue(p); remember(p.clientId); toast("Mất kết nối – order đã lưu trên máy, sẽ TỰ GỬI khi có mạng.","#ef6c00"); }
+    if(!editing && (!navigator.onLine||/fetch|network|load/i.test(e.message))){ enqueue(p); remember(p.clientId); toast("Mất kết nối – phiếu đã lưu trên máy, sẽ TỰ GỬI khi có mạng.","#ef6c00"); }
     else toast("Gửi không thành công: "+e.message,"#c62828");
-  }finally{ $("sendBtn").disabled=false; $("sendBtn").textContent="📤 GỬI ORDER"; }
+  }finally{ $("sendBtn").disabled=false; $("sendBtn").textContent="📤 GỬI PHIẾU YÊU CẦU"; }
 };
 function validate(){
   if(!editing||editing.byCard){
-    if(!cardDataUrl) return "Bắt buộc quét thẻ người order.";
+    if(!cardDataUrl) return "Bắt buộc quét thẻ người yêu cầu.";
     if(!$("soThe").value.trim()||!$("hoTen").value.trim()) return "Chưa có số thẻ / họ tên – chụp lại thẻ hoặc bấm “Sửa”.";
     if(!checkExpiry()) return "Thẻ đã hết hạn.";
-    if(!$("vaiTro").value) return "Chọn vai trò người order.";
+    if(!$("vaiTro").value) return "Chọn vai trò người yêu cầu.";
   }
   if(!$("ngay").value||!$("cau").value) return "Chọn ngày bay và vị trí đỗ.";
   if(!selFl||!selFl.cb) return "Chọn chuyến bay trong danh sách (hoặc nhập tay).";
@@ -452,13 +459,13 @@ function collect(){
     thayThe:editing?editing.id:"", thayTheClientId:editing?editing.clientId:"", lyDo:editing?editing.lyDo:"" };
 }
 
-/* ---------- SỬA ORDER: nạp order cũ vào form, gửi lại = order mới thay thế order cũ ---------- */
+/* ---------- SỬA PHIẾU: nạp phiếu cũ vào form, gửi lại = phiếu mới thay thế phiếu cũ ---------- */
 let editing=null;
 const toDT=t=>{ const m=String(t||"").match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})/); return m?`${m[3]}-${m[2]}-${m[1]}T${m[4]}`:String(t||"").slice(0,16); };
 async function startEdit(cid){ const o=(window._mine||[]).find(x=>x.clientId===cid); if(o) startEditO(o,false); }
 function startEditFound(id){ const o=(window._found||[]).find(x=>x.id===id); if(o) startEditO(o,true); }
 async function startEditO(o,byCard){
-  const lyDo=prompt("Lý do sửa order "+o.id+" (VD: đổi giờ, đổi tàu, đổi vị trí...):",""); if(lyDo===null) return;
+  const lyDo=prompt("Lý do sửa phiếu "+o.id+" (VD: đổi giờ, đổi tàu, đổi vị trí...):",""); if(lyDo===null) return;
   editing={id:o.id,clientId:byCard?"":o.clientId,lyDo,byCard};
   $("editId").textContent=o.id+(byCard?" – cần QUÉT THẺ HAN người sửa ở mục 1":""); $("editBar").style.display="block";
   document.querySelector('nav button[data-tab="tabNew"]').click();
@@ -476,10 +483,10 @@ async function startEditO(o,byCard){
     if(x&&s.luong){ $("luong_"+s.k).value=x.luong||""; $("dvl_"+s.k).value=x.dvLuong||"%"; }
   });
   $("ghiChu").value=o.ghiChu||""; $("camKet").checked=false;
-  toast("Đã nạp order "+o.id+" – chỉnh sửa rồi bấm GỬI ORDER.","#1e5fb3");
+  toast("Đã nạp phiếu "+o.id+" – chỉnh sửa rồi bấm GỬI PHIẾU YÊU CẦU.","#1e5fb3");
 }
 function cancelEdit(silent){ editing=null; $("editBar").style.display="none"; if(!silent) newOrder(); }
-function newOrder(){ // giữ người order, xóa phần chuyến bay/dịch vụ
+function newOrder(){ // giữ người yêu cầu, xóa phần chuyến bay/dịch vụ
   $("okModal").style.display="none";
   ["ghiChu","cau","mCb","mRoute","mLoaiTB","mSoDK"].forEach(i=>$(i).value=""); $("manualBox").style.display="none"; loadFlights();
   SVC.forEach(s=>{ $("seg_"+s.k).querySelector("button.none").click(); if(!s.noTime){ $("tu_"+s.k).value=""; $("den_"+s.k).value=""; } if(s.luong) $("luong_"+s.k).value=""; });
@@ -493,15 +500,15 @@ function remember(cid){ const m=ls(MKEY)||[]; m.unshift(cid); ls(MKEY,m.slice(0,
 
 /* ---------- Hàng đợi khi mất mạng ---------- */
 function enqueue(p){ const q=ls(QKEY)||[]; q.push(p); ls(QKEY,q); showQueue(); }
-function showQueue(){ const q=ls(QKEY)||[]; $("queueBox").style.display=q.length?"block":"none"; $("queueBox").textContent=`⏳ ${q.length} order chưa gửi được – đang chờ mạng.`; }
+function showQueue(){ const q=ls(QKEY)||[]; $("queueBox").style.display=q.length?"block":"none"; $("queueBox").textContent=`⏳ ${q.length} phiếu chưa gửi được – đang chờ mạng.`; }
 async function flushQueue(){ if(!ONLINE||!navigator.onLine) return; const q=ls(QKEY)||[]; if(!q.length) return; const left=[];
-  for(const p of q){ try{ const r=await api(p); r.ok?toast("Đã gửi bù order "+r.orderId,"#2e7d32"):left.push(p); }catch(e){ left.push(p); } }
+  for(const p of q){ try{ const r=await api(p); r.ok?toast("Đã gửi bù phiếu "+r.orderId,"#2e7d32"):left.push(p); }catch(e){ left.push(p); } }
   ls(QKEY,left); showQueue(); }
 window.addEventListener("online",flushQueue); showQueue(); flushQueue();
 
-/* ---------- Thẻ order (theo mẫu) ---------- */
+/* ---------- Thẻ phiếu (theo mẫu) ---------- */
 function toItem(p,id){ return {id,gui:new Date().toTimeString().slice(0,5)+" "+new Date().toLocaleDateString("vi-VN").slice(0,5),soThe:p.soThe,hoTen:p.hoTen,
-  ngay:p.ngay.split("-").reverse().join("/"),cau:p.cau,cbDen:p.loaiChuyen==="Đến"?p.cb:"",changDen:p.loaiChuyen==="Đến"?p.route:"",cbDi:p.loaiChuyen==="Đến"?"":p.cb,changDi:p.loaiChuyen==="Đến"?"":p.route,soDK:p.soDK,loaiTB:p.loaiTB,dien:p.dien,nuoc:p.nuoc,khi:p.khi,trangThai:"Chờ xác nhận",clientId:p.clientId}; }
+  ngay:p.ngay.split("-").reverse().join("/"),cau:p.cau,cbDen:p.loaiChuyen==="Đến"?p.cb:"",changDen:p.loaiChuyen==="Đến"?p.route:"",cbDi:p.loaiChuyen==="Đến"?"":p.cb,changDi:p.loaiChuyen==="Đến"?"":p.route,soDK:p.soDK,loaiTB:p.loaiTB,dien:p.dien,nuoc:p.nuoc,khi:p.khi,trangThai:"Chờ tiếp nhận",clientId:p.clientId}; }
 function renderCard(o, mode){
   const s=ST[o.trangThai]??0, cau=String(o.cau).padStart(2,"0");
   const fl=(lbl,ic,no,rt)=>`<div><div class="lbl">${ic} ${lbl}</div>${no?`<div class="no">${no}</div><div class="rt">${rt||""}</div>${o.soDK||o.loaiTB?`<div class="rt">${[o.soDK,o.loaiTB].filter(Boolean).join(" · ")}</div>`:""}<span class="stand">${cau}</span>`:`<div class="empty">—</div>`}</div>`;
@@ -509,17 +516,18 @@ function renderCard(o, mode){
   const dd=t=>{ let m=String(t||"").match(/^(\d{2}\/\d{2}\/\d{4})/); if(m) return m[1]; m=String(t||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}/${m[2]}/${m[1]}`:o.ngay; };
   const sv=(ic,t,x)=>x?`<div><div class="h">${ic} ${t}</div><div class="v">${x.loai}</div>${x.luong?`<div class="t"><b>${x.luong}${x.dvLuong==="%"?"%":" "+x.dvLuong}</b></div>`:""}${x.tu?`<div class="t">${hm(x.tu)} - ${hm(x.den)}</div><div class="t">${dd(x.tu)}</div>`:`<div class="t">${o.ngay}</div>`}</div>`:`<div class="off"><div class="h">${ic} ${t}</div><div class="v">—</div></div>`;
   let acts="";
-  const open=o.trangThai==="Chờ xác nhận"||o.trangThai==="Đã xác nhận";
+  const open=o.trangThai==="Chờ tiếp nhận"||o.trangThai==="Đã tiếp nhận";
   if(mode==="found" && open) acts=`<button class="btn btn-sm btn-ghost" onclick="startEditFound('${o.id}')">✏️ Sửa</button><button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelFound('${o.id}','${o.trangThai}')">🗑 Hủy</button>`;
   if(mode==="mine" && open) acts=`<button class="btn btn-sm btn-ghost" onclick="startEdit('${o.clientId}')">✏️ Sửa</button><button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelOrder('${o.clientId}','${o.trangThai}')">🗑 Hủy</button>`;
   if(mode==="staff" && open){
-    acts=(s===0?`<button class="btn btn-sm btn-main" onclick="setStatus('${o.id}','Đã xác nhận')">✔ Xác nhận</button>`:"")+
+    acts=(s===0?`<button class="btn btn-sm btn-main" onclick="tiepNhan('${o.id}')">✅ Tiếp nhận yêu cầu</button>`:"")+
       `<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="doneOrder('${o.id}')">🏁 Hoàn thành</button>`+
       `<button class="btn btn-sm btn-ghost" title="Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">⛔</button>`; }
   const notes=[];
   if(o.thayThe) notes.push(["","✏️ Thay thế cho "+o.thayThe]);
+  if(mode!=="mine"&&mode!=="found"&&(o.nv||o.pc)&&o.trangThai!=="Chờ tiếp nhận") notes.push(["","🧑‍✈️ Tiếp nhận: "+(o.nv||"—")+(o.pc?" · 👷 Phân công: "+o.pc:"")]);
   if(o.lyDo) notes.push([o.trangThai==="Báo ảo"?"red":"","📝 "+o.lyDo]);
-  if(o.chenhLech) notes.push([o.chenhLech==="Khớp"?"":"red",(o.chenhLech==="Khớp"?"✔ Thực tế khớp order":"⚠️ Thực tế: "+o.chenhLech)]);
+  if(o.chenhLech) notes.push([o.chenhLech==="Khớp"?"":"red",(o.chenhLech==="Khớp"?"✔ Thực tế khớp phiếu":"⚠️ Thực tế: "+o.chenhLech)]);
   if(mode==="staff"&&o.erp) notes.push([/Lệch|ERP có|Chưa/.test(o.erp)?"red":"","🧾 ERP: "+o.erp]);
   return `<div class="oc s${s}">
     <div class="oc-top"><div><div class="oc-fl">${o.cbDi||o.cbDen}</div><div class="oc-dt">${o.ngay} · ${o.id}</div></div><span class="badge s${s}">${o.trangThai}</span></div>
@@ -530,10 +538,10 @@ function renderCard(o, mode){
 }
 async function loadMine(){
   const box=$("mineList"), ids=ls(MKEY)||[];
-  if(!ONLINE){ const d=ls(DKEY)||[]; box.innerHTML=d.length?d.map(o=>renderCard(o,"mine")).join(""):'<div class="empty-list">Chưa có order.</div>'; return; }
-  if(!ids.length){ box.innerHTML='<div class="empty-list">Chưa có order nào từ máy này.</div>'; return; }
+  if(!ONLINE){ const d=ls(DKEY)||[]; box.innerHTML=d.length?d.map(o=>renderCard(o,"mine")).join(""):'<div class="empty-list">Chưa có phiếu.</div>'; return; }
+  if(!ids.length){ box.innerHTML='<div class="empty-list">Chưa có phiếu nào từ máy này.</div>'; return; }
   box.innerHTML='<div class="empty-list">⏳ Đang tải...</div>';
-  try{ const r=await api({action:"mine",clientIds:ids}); window._mine=r.items; box.innerHTML=r.items.length?r.items.map(o=>renderCard(o,"mine")).join(""):'<div class="empty-list">Chưa có order.</div>'; }
+  try{ const r=await api({action:"mine",clientIds:ids}); window._mine=r.items; box.innerHTML=r.items.length?r.items.map(o=>renderCard(o,"mine")).join(""):'<div class="empty-list">Chưa có phiếu.</div>'; }
   catch(e){ box.innerHTML='<div class="empty-list">Không tải được – kiểm tra kết nối.</div>'; }
 }
 async function findFlight(){
@@ -542,37 +550,66 @@ async function findFlight(){
   box.innerHTML='<div class="empty-list">⏳ Đang tìm...</div>';
   try{ const r=await api({action:"findFlight",ngay:$("fNgay").value.split("-").reverse().join("/"),cb});
     window._found=r.items||[];
-    box.innerHTML=window._found.length?window._found.map(o=>renderCard(o,"found")).join(""):'<div class="empty-list">Không có order đang hiệu lực (Chờ xác nhận / Đã xác nhận) của chuyến '+cb+'.</div>';
+    box.innerHTML=window._found.length?window._found.map(o=>renderCard(o,"found")).join(""):'<div class="empty-list">Không có phiếu đang hiệu lực (Chờ tiếp nhận / Đã tiếp nhận) của chuyến '+cb+'.</div>';
   }catch(e){ box.innerHTML='<div class="empty-list">Không tìm được – kiểm tra kết nối.</div>'; }
 }
 async function cancelFound(id,st){
   if(!cardDataUrl||!$("soThe").value.trim()){ toast("Quét thẻ HAN của người hủy ở mục 1 trước.","#c62828"); document.querySelector('nav button[data-tab="tabNew"]').click(); return; }
-  const lyDo=prompt((st==="Đã xác nhận"?"Order ĐÃ ĐƯỢC XÁC NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy:")+"\nNgười hủy: "+$("soThe").value+" - "+$("hoTen").value,""); if(lyDo===null) return;
-  if(st==="Đã xác nhận"&&!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
+  const lyDo=prompt((st==="Đã tiếp nhận"?"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy:")+"\nNgười hủy: "+$("soThe").value+" - "+$("hoTen").value,""); if(lyDo===null) return;
+  if(st==="Đã tiếp nhận"&&!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
   const r=await api({action:"cancel",orderId:id,lyDo,anhThe:cardDataUrl,soThe:$("soThe").value.trim().toUpperCase(),hoTen:$("hoTen").value.trim()});
   r.ok?toast("Đã hủy "+id+" – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); findFlight();
 }
 async function cancelOrder(cid,st){
-  const lyDo=prompt(st==="Đã xác nhận"?"Order ĐÃ ĐƯỢC XÁC NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy (không bắt buộc):","");
+  const lyDo=prompt(st==="Đã tiếp nhận"?"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy (không bắt buộc):","");
   if(lyDo===null) return;
-  if(st==="Đã xác nhận"&&!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
+  if(st==="Đã tiếp nhận"&&!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
   if(!ONLINE){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.clientId===cid?Object.assign(o,{trangThai:"Hủy",lyDo}):o)); return loadMine(); }
-  const r=await api({action:"cancel",clientId:cid,lyDo}); r.ok?toast("Đã hủy order – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); loadMine();
+  const r=await api({action:"cancel",clientId:cid,lyDo}); r.ok?toast("Đã hủy phiếu – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); loadMine();
 }
 
 /* ---------- Nhân viên cầu ---------- */
 let staffItems=[];
-async function staffLogin(){ if(!$("nvName").value.trim()) return toast("Nhập tên NV.","#c62828"); ls(PKEY,Object.assign(ls(PKEY)||{},{nv:$("nvName").value})); await loadStaff(true); }
+async function staffLogin(){
+  if(!$("nvName").value.trim()) return toast("Nhập tên NV.","#c62828");
+  ls(PKEY,Object.assign(ls(PKEY)||{},{nv:$("nvName").value}));
+  if($("pinNho").checked) ls("staffPin_v1",$("pin").value); else localStorage.removeItem("staffPin_v1");
+  await loadStaff(true); openTn();
+}
+/* Mở phiếu từ link trong tin BOT Zalo: ...#tn=CA261219-001 */
+let tnId=(location.hash.match(/tn=([\w-]+)/)||[])[1]||"";
+async function openTn(){
+  if(!tnId||!ONLINE) return;
+  if(!$("pin").value) return;
+  const r=await api({action:"get",pin:$("pin").value,orderId:tnId}).catch(()=>({ok:false}));
+  if(!r.ok||!r.items||!r.items.length){ toast("Không mở được phiếu "+tnId,"#c62828"); return; }
+  const o=r.items[0]; setNvDs(r.nvList); $("tnBox").style.display="block"; $("tnCard").innerHTML=renderCard(o,"view");
+  const can=o.trangThai==="Chờ tiếp nhận";
+  $("tnBtn").style.display=can?"flex":"none"; $("pcWrap").style.display=can?"block":"none";
+  if(!can) $("tnCard").insertAdjacentHTML("beforeend",`<div class="hint">Phiếu đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}.</div>`);
+  $("tnBtn").onclick=async()=>{ const x=await setStatus(o.id,"Đã tiếp nhận",{phanCong:$("pcName").value.trim()}); if(x&&x.ok){ $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; } };
+  window.scrollTo(0,0);
+}
+(function(){
+  const pin=ls("staffPin_v1"); if(pin) $("pin").value=pin;
+  if(tnId){ document.querySelector('nav button[data-tab="tabStaff"]').click(); if(pin&&$("nvName").value) staffLogin(); else toast("Nhập PIN + tên NV để tiếp nhận phiếu "+tnId,"#1e5fb3"); }
+})();
 async function loadStaff(first){
   const box=$("staffList");
   if(!ONLINE){ $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=ls(DKEY)||[]; return drawStaff(); }
   box.innerHTML='<div class="empty-list">⏳ Đang tải...</div>';
   const r=await api({action:"list",pin:$("pin").value,date:$("staffDate").value.split("-").reverse().join("/")}).catch(e=>({ok:false,error:"Mất kết nối"}));
   if(!r.ok){ if(first) return toast(r.error,"#c62828"); box.innerHTML=`<div class="empty-list">${r.error}</div>`; return; }
-  $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=r.items; drawStaff();
+  $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=r.items; setNvDs(r.nvList); drawStaff();
+}
+function setNvDs(ds){ if(ds&&ds.length) $("nvDs").innerHTML=ds.map(n=>`<option value="${n}">`).join(""); }
+function tiepNhan(id){
+  const g=[...$("nvDs").options].map(x=>x.value).slice(0,8).join(", ");
+  const pc=prompt("Tiếp nhận phiếu "+id+".\nNV được phân công cấp (không bắt buộc – để trống nếu chưa phân công):"+(g?"\nGợi ý: "+g:""),"");
+  if(pc===null) return; setStatus(id,"Đã tiếp nhận",{phanCong:pc.trim()});
 }
 function drawStaff(){ const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
-  $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có order.</div>'; }
+  $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có phiếu.</div>'; }
 $("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
 async function setStatus(id,st,extra){
   if(!ONLINE){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.id===id?Object.assign(o,{trangThai:st,nv:$("nvName").value},extra&&extra.lyDo?{lyDo:extra.lyDo}:{}):o)); staffItems=ls(DKEY); return drawStaff(); }
@@ -581,15 +618,15 @@ async function setStatus(id,st,extra){
   return r;
 }
 function closeOrder(id){
-  const c=prompt("Đóng order "+id+":\n 1 = Không thực hiện (tàu đổi vị trí, hãng không dùng, thiết bị hỏng...)\n 2 = BÁO ẢO (không có tàu / người order không có thật / thông tin sai)\nNhập 1 hoặc 2:","1");
+  const c=prompt("Đóng phiếu "+id+":\n 1 = Không thực hiện (tàu đổi vị trí, hãng không dùng, thiết bị hỏng...)\n 2 = BÁO ẢO (không có tàu / người yêu cầu không có thật / thông tin sai)\nNhập 1 hoặc 2:","1");
   if(c===null) return; const st=c.trim()==="2"?"Báo ảo":"Không thực hiện";
   const lyDo=prompt("Lý do "+st.toLowerCase()+" (bắt buộc):",""); if(!lyDo||!lyDo.trim()) return toast("Cần ghi lý do.","#c62828");
-  if(st==="Báo ảo"&&!confirm("Xác nhận BÁO ẢO order "+id+"? Thẻ người order báo ảo từ 2 lần/30 ngày sẽ bị tạm dừng order 30 ngày.")) return;
+  if(st==="Báo ảo"&&!confirm("Xác nhận BÁO ẢO phiếu "+id+"? Thẻ báo ảo từ 2 lần/30 ngày sẽ bị BOT cảnh báo vào nhóm hãng và nhóm CA4.")) return;
   setStatus(id,st,{lyDo});
 }
 function doneOrder(id){
   const o=staffItems.find(x=>x.id===id);
-  if(!confirm("Xác nhận ĐÃ CẤP XONG order "+id+(o?" ("+(o.cbDi||o.cbDen)+")":"")+"?\n\nLưu ý: nhập bản ghi cấp THỰC TẾ vào ERP như thường lệ – hệ thống tự đối khớp ERP với order.")) return;
+  if(!confirm("Xác nhận ĐÃ CẤP XONG phiếu "+id+(o?" ("+(o.cbDi||o.cbDen)+")":"")+"?\n\nLưu ý: nhập bản ghi cấp THỰC TẾ vào ERP như thường lệ – hệ thống tự đối khớp ERP với phiếu.")) return;
   setStatus(id,"Hoàn thành");
 }
 let ttId=null;

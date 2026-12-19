@@ -1,6 +1,6 @@
 {
-  "name": "Order dịch vụ phụ trợ – Cầu hành khách NIA",
-  "short_name": "Order CA",
+  "name": "Phiếu yêu cầu dịch vụ phụ trợ – Cầu hành khách NIA",
+  "short_name": "Phiếu YC CA",
   "description": "Đăng ký sử dụng dịch vụ Điện 400Hz, Nước sạch, Khí PCA tại cầu hành khách Cảng HKQT Nội Bài",
   "start_url": "./index.html",
   "scope": "./",
