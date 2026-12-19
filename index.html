@@ -514,7 +514,7 @@ function renderCard(o, mode){
   if(mode==="mine" && open) acts=`<button class="btn btn-sm btn-ghost" onclick="startEdit('${o.clientId}')">✏️ Sửa</button><button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelOrder('${o.clientId}','${o.trangThai}')">🗑 Hủy</button>`;
   if(mode==="staff" && open){
     acts=(s===0?`<button class="btn btn-sm btn-main" onclick="setStatus('${o.id}','Đã xác nhận')">✔ Xác nhận</button>`:"")+
-      `<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="openThucTe('${o.id}')">🏁 Hoàn thành</button>`+
+      `<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="doneOrder('${o.id}')">🏁 Hoàn thành</button>`+
       `<button class="btn btn-sm btn-ghost" title="Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">⛔</button>`; }
   const notes=[];
   if(o.thayThe) notes.push(["","✏️ Thay thế cho "+o.thayThe]);
@@ -586,6 +586,11 @@ function closeOrder(id){
   const lyDo=prompt("Lý do "+st.toLowerCase()+" (bắt buộc):",""); if(!lyDo||!lyDo.trim()) return toast("Cần ghi lý do.","#c62828");
   if(st==="Báo ảo"&&!confirm("Xác nhận BÁO ẢO order "+id+"? Thẻ người order báo ảo từ 2 lần/30 ngày sẽ bị tạm dừng order 30 ngày.")) return;
   setStatus(id,st,{lyDo});
+}
+function doneOrder(id){
+  const o=staffItems.find(x=>x.id===id);
+  if(!confirm("Xác nhận ĐÃ CẤP XONG order "+id+(o?" ("+(o.cbDi||o.cbDen)+")":"")+"?\n\nLưu ý: nhập bản ghi cấp THỰC TẾ vào ERP như thường lệ – hệ thống tự đối khớp ERP với order.")) return;
+  setStatus(id,"Hoàn thành");
 }
 let ttId=null;
 function openThucTe(id){
