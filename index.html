@@ -132,8 +132,10 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <div class="card">
     <h2><span class="step">1</span> Người yêu cầu <span class="req">*</span></h2>
     <button type="button" class="btn btn-cam" id="camBtn">📷 Quét thẻ người yêu cầu (Scan ID card)</button>
+    <button type="button" class="btn btn-sm btn-ghost" id="libBtn" style="margin-top:8px">🖼 Chọn ảnh thẻ từ thư viện (Choose photo)</button>
     <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
-    <div class="hint">Bắt buộc. Đặt thẻ HAN vào khung vàng, tránh lóa đèn. Số thẻ và họ tên được đọc tự động từ thẻ.</div>
+    <input type="file" id="libInput" accept="image/*" hidden>
+    <div class="hint">Bắt buộc. Chụp thẻ HAN (đặt thẻ vào khung vàng, tránh lóa) hoặc chọn ảnh thẻ có sẵn trong máy. Số thẻ và họ tên được đọc tự động từ thẻ.</div>
     <div class="idcard" id="idcard" style="display:none"><img id="cardImg" alt="Ảnh thẻ"><div class="status" id="scanStatus"></div></div>
     <div class="row">
       <div><label>Số thẻ <span class="req">*</span></label><input id="soThe" readonly placeholder="HAN.xxxxx"></div>
@@ -202,11 +204,8 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 <!-- ================= TAB 3: NHÂN VIÊN CẦU ================= -->
 <section class="tab" id="tabStaff">
   <div class="card" id="pinBox">
-    <h2>🔐 Trực Đội / NV cầu hành khách – Tiếp nhận yêu cầu</h2>
-    <div class="row"><div><label>Mã PIN</label><input id="pin" type="password" inputmode="numeric"></div>
-    <div><label>Họ tên (Trực Đội / NV)</label><input id="nvName" placeholder="Tên người tiếp nhận"></div></div>
-    <label class="commit" style="margin-top:8px"><input type="checkbox" id="pinNho" checked><span>Ghi nhớ PIN trên máy này (máy cá nhân của NV)</span></label>
-    <button class="btn btn-main" style="margin-top:10px" onclick="staffLogin()">Vào danh sách</button>
+    <h2>🔒 Chức năng nội bộ Đội Cầu hành khách</h2>
+    <div class="hint">Máy này chưa mở chức năng tiếp nhận. NV Đội CA bấm <b>link tiếp nhận trong tin BOT</b> (nhóm CA4 / Trực Đội) một lần là máy tự mở – không cần mã PIN.</div>
   </div>
   <div id="tnBox" style="display:none" class="card">
     <h2>📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
@@ -215,6 +214,8 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
     <button class="btn btn-main" style="font-size:18px;padding:16px" id="tnBtn">✅ TIẾP NHẬN YÊU CẦU</button>
   </div>
   <div id="staffArea" style="display:none">
+    <div class="card" style="padding:10px 12px;margin-bottom:10px"><label>👷 Họ tên người tiếp nhận / thực hiện (lưu trên máy này)</label>
+      <input id="nvName" placeholder="VD: Nguyễn Văn Hùng" onchange="ls(PKEY,Object.assign(ls(PKEY)||{},{nv:this.value.trim()}))"></div>
     <div class="row" style="align-items:center;margin-bottom:10px">
       <input id="staffDate" type="date"><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadStaff()">↻</button>
       <select id="staffFilter" style="flex:1"><option value="">Tất cả</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Hủy</option></select>
@@ -227,12 +228,12 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 <nav>
   <button class="on" data-tab="tabNew"><b>📤</b>Gửi phiếu YC</button>
   <button data-tab="tabMine"><b>📋</b>Phiếu của tôi</button>
-  <button data-tab="tabStaff"><b>✅</b>Tiếp nhận YC</button>
+  <button data-tab="tabStaff" id="navStaff" style="display:none"><b>✅</b>Tiếp nhận YC</button>
 </nav>
 
 <div id="cam"><video id="video" playsinline autoplay muted></video>
   <div id="frame"><span>Đặt thẻ HAN vào khung</span></div>
-  <div class="camctl"><button class="btn" onclick="closeCam()">Hủy</button><button class="shot" id="shotBtn" aria-label="Chụp"></button><button class="btn" onclick="closeCam();$('camInput').click()">Ảnh</button></div>
+  <div class="camctl"><button class="btn" onclick="closeCam()">Hủy</button><button class="shot" id="shotBtn" aria-label="Chụp"></button><button class="btn" onclick="closeCam();$('libInput').click()">Thư viện</button></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="ttModal"><div class="box" style="text-align:left;max-height:88vh;overflow:auto">
@@ -365,11 +366,17 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id===b.dataset.tab));
   if (b.dataset.tab==="tabMine") loadMine();
+  if (b.dataset.tab==="tabStaff") { if(stKey()) loadStaff(true); }
   window.scrollTo(0,0);
 });
 
 /* ---------- Camera có khung căn thẻ ---------- */
-$("camBtn").onclick = async () => {
+let camTarget="req";
+function onCard(dataUrl){ camTarget="req"; return gotCard(dataUrl); }
+$("libBtn").onclick=()=>{ camTarget="req"; $("libInput").click(); };
+$("libInput").onchange = async e => { const f=e.target.files[0]; if(f) onCard(await compress(f,1400,0.88)); else camTarget="req"; e.target.value=""; };
+$("camBtn").onclick = async (keep) => {
+  if (keep!==true) camTarget="req";
   if (IN_GAS) return $("camInput").click();   // trong Apps Script: mở camera điện thoại
   try{
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920},height:{ideal:1080}},audio:false});
@@ -386,9 +393,9 @@ $("shotBtn").onclick = () => {
   const x=Math.max(0,sx-sw*pad), y=Math.max(0,sy-sh*pad), w=Math.min(v.videoWidth-x,sw*(1+2*pad)), h=Math.min(v.videoHeight-y,sh*(1+2*pad));
   const c=document.createElement("canvas"), k=Math.min(1,1400/h); c.width=w*k; c.height=h*k;
   c.getContext("2d").drawImage(v,x,y,w,h,0,0,c.width,c.height);
-  closeCam(); gotCard(c.toDataURL("image/jpeg",0.88));
+  closeCam(); onCard(c.toDataURL("image/jpeg",0.88));
 };
-$("camInput").onchange = async e => { const f=e.target.files[0]; if(f) gotCard(await compress(f,1400,0.88)); e.target.value=""; };
+$("camInput").onchange = async e => { const f=e.target.files[0]; if(f) onCard(await compress(f,1400,0.88)); else camTarget="req"; e.target.value=""; };
 function compress(file,max,q){ return new Promise(r=>{ const img=new Image(),u=URL.createObjectURL(file); img.onload=()=>{ const s=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement("canvas"); c.width=img.width*s; c.height=img.height*s; c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); r(c.toDataURL("image/jpeg",q)); }; img.src=u; }); }
 
 async function gotCard(dataUrl){
@@ -569,20 +576,31 @@ async function cancelOrder(cid,st){
   const r=await api({action:"cancel",clientId:cid,lyDo}); r.ok?toast("Đã hủy phiếu – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); loadMine();
 }
 
-/* ---------- Nhân viên cầu ---------- */
+/* ---------- Nhân viên cầu: mở bằng link nội bộ Đội CA (không PIN, không quản lý thẻ NV) ---------- */
 let staffItems=[];
-async function staffLogin(){
-  if(!$("nvName").value.trim()) return toast("Nhập tên NV.","#c62828");
-  ls(PKEY,Object.assign(ls(PKEY)||{},{nv:$("nvName").value}));
-  if($("pinNho").checked) ls("staffPin_v1",$("pin").value); else localStorage.removeItem("staffPin_v1");
-  await loadStaff(true); openTn();
+const STKEY="staffKey_v1";
+const stKey=()=>ls(STKEY)||"";
+(function(){                                                    // nhận mã nội bộ từ link #nv=... / #tn=...&nv=...
+  const k=(location.hash.match(/nv=([\w-]+)/)||[])[1];
+  if(k){ ls(STKEY,k); history.replaceState(null,"",location.pathname+location.search+location.hash.replace(/[&#]?nv=[\w-]+/,"").replace(/^#?$/,"")); }
+  ["staffPin_v1","staffToken_v1"].forEach(x=>localStorage.removeItem(x));
+})();
+function showStaffNav(on){ $("navStaff").style.display=on?"":"none"; }
+function openStaffTab(){
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.id==="navStaff"));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tabStaff"));
+  if(stKey()) loadStaff(true); else { $("pinBox").style.display="block"; $("staffArea").style.display="none"; }
+  window.scrollTo(0,0);
 }
+function staffOut(msg){ localStorage.removeItem(STKEY); showStaffNav(false); $("pinBox").style.display="block"; $("staffArea").style.display="none"; $("tnBox").style.display="none"; if(msg) toast(msg,"#c62828"); }
+function needName(){ if($("nvName").value.trim()) return false; toast("Nhập họ tên người tiếp nhận / thực hiện trước.","#c62828"); $("nvName").focus(); return true; }
+async function staffLogin(){ await loadStaff(true); openTn(); }
 /* Mở phiếu từ link trong tin BOT Zalo: ...#tn=CA261219-001 */
 let tnId=(location.hash.match(/tn=([\w-]+)/)||[])[1]||"";
 async function openTn(){
-  if(!tnId||!ONLINE) return;
-  if(!$("pin").value) return;
-  const r=await api({action:"get",pin:$("pin").value,orderId:tnId}).catch(()=>({ok:false}));
+  if(!tnId||!ONLINE||!stKey()) return;
+  const r=await api({action:"get",k:stKey(),orderId:tnId}).catch(()=>({ok:false}));
+  if(r.error==="NO_STAFF") return staffOut(r.msg);
   if(!r.ok||!r.items||!r.items.length){ toast("Không mở được phiếu "+tnId,"#c62828"); return; }
   const o=r.items[0]; setNvDs(r.nvList); $("tnBox").style.display="block"; $("tnCard").innerHTML=renderCard(o,"view");
   const can=o.trangThai==="Chờ tiếp nhận";
@@ -592,14 +610,15 @@ async function openTn(){
   window.scrollTo(0,0);
 }
 (function(){
-  const pin=ls("staffPin_v1"); if(pin) $("pin").value=pin;
-  if(tnId){ document.querySelector('nav button[data-tab="tabStaff"]').click(); if(pin&&$("nvName").value) staffLogin(); else toast("Nhập PIN + tên NV để tiếp nhận phiếu "+tnId,"#1e5fb3"); }
+  showStaffNav(!!stKey());
+  if(tnId){ openStaffTab(); if(stKey()) openTn(); }
 })();
 async function loadStaff(first){
   const box=$("staffList");
   if(!ONLINE){ $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=ls(DKEY)||[]; return drawStaff(); }
   box.innerHTML='<div class="empty-list">⏳ Đang tải...</div>';
-  const r=await api({action:"list",pin:$("pin").value,date:$("staffDate").value.split("-").reverse().join("/")}).catch(e=>({ok:false,error:"Mất kết nối"}));
+  const r=await api({action:"list",k:stKey(),date:$("staffDate").value.split("-").reverse().join("/")}).catch(e=>({ok:false,error:"Mất kết nối"}));
+  if(r.error==="NO_STAFF") return staffOut(r.msg);
   if(!r.ok){ if(first) return toast(r.error,"#c62828"); box.innerHTML=`<div class="empty-list">${r.error}</div>`; return; }
   $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=r.items; setNvDs(r.nvList); drawStaff();
 }
@@ -614,7 +633,9 @@ function drawStaff(){ const f=$("staffFilter").value, it=staffItems.filter(o=>!f
 $("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
 async function setStatus(id,st,extra){
   if(!ONLINE){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.id===id?Object.assign(o,{trangThai:st,nv:$("nvName").value},extra&&extra.lyDo?{lyDo:extra.lyDo}:{}):o)); staffItems=ls(DKEY); return drawStaff(); }
-  const r=await api(Object.assign({action:"confirm",pin:$("pin").value,orderId:id,nv:$("nvName").value,status:st},extra||{}));
+  if(ONLINE&&needName()) return {ok:false};
+  const r=await api(Object.assign({action:"confirm",k:stKey(),orderId:id,nv:$("nvName").value,status:st},extra||{}));
+  if(r.error==="NO_STAFF"){ staffOut(r.msg); return r; }
   r.ok?toast(id+" → "+st,"#2e7d32"):toast(r.error,"#c62828"); loadStaff();
   return r;
 }
