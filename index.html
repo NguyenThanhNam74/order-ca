@@ -132,10 +132,10 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <div class="card">
     <h2><span class="step">1</span> Người yêu cầu <span class="req">*</span></h2>
     <button type="button" class="btn btn-cam" id="camBtn">📷 Quét thẻ người yêu cầu (Scan ID card)</button>
-    <button type="button" class="btn btn-sm btn-ghost" id="libBtn" style="margin-top:8px">🖼 Chọn ảnh thẻ từ thư viện (Choose photo)</button>
+    <button type="button" class="btn btn-sm btn-ghost" id="manBtn" style="margin-top:8px">⌨️ Nhập tay số thẻ và họ tên (không gửi ảnh thẻ)</button>
+    <div class="status" id="manHint" style="display:none;margin-top:6px">⌨️ Đang nhập tay: <b>bắt buộc</b> nhập đủ <b>số thẻ</b> và <b>họ tên</b> đúng như trên thẻ HAN. Phiếu được đánh dấu “nhập tay” để NV cầu đối chiếu thẻ khi phục vụ.</div>
     <input type="file" id="camInput" accept="image/*" capture="environment" hidden>
-    <input type="file" id="libInput" accept="image/*" hidden>
-    <div class="hint">Bắt buộc. Chụp thẻ HAN (đặt thẻ vào khung vàng, tránh lóa) hoặc chọn ảnh thẻ có sẵn trong máy. Số thẻ và họ tên được đọc tự động từ thẻ.</div>
+    <div class="hint">Bắt buộc. Chụp thẻ HAN (đặt thẻ vào khung vàng, tránh lóa) – số thẻ, họ tên được đọc tự động. Không muốn gửi ảnh thẻ: bấm “Nhập tay”.</div>
     <div class="idcard" id="idcard" style="display:none"><img id="cardImg" alt="Ảnh thẻ"><div class="status" id="scanStatus"></div></div>
     <div class="row">
       <div><label>Số thẻ <span class="req">*</span></label><input id="soThe" readonly placeholder="HAN.xxxxx"></div>
@@ -209,13 +209,17 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   </div>
   <div id="tnBox" style="display:none" class="card">
     <h2>📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
+    <div id="tdWrap"><label>Trực Đội tiếp nhận <span style="color:#c62828">*</span> (chọn đúng tên người đang trực)</label>
+    <select id="tdSel" onchange="pickSel(this,'tdName')" style="margin-bottom:6px"></select>
+    <input id="tdName" list="nvDs" placeholder="Gõ tên Trực Đội" style="margin-bottom:10px;display:none"></div>
     <div id="pcWrap"><label>NV được phân công cấp (không bắt buộc – Trực Đội chuyển tiếp nhóm CA2)</label>
-    <input id="pcName" list="nvDs" placeholder="Chọn / gõ tên NV thực hiện" style="margin-bottom:10px"></div>
+    <select id="pcSel" onchange="pickSel(this,'pcName')" style="margin-bottom:6px"></select>
+    <input id="pcName" list="nvDs" placeholder="Gõ tên NV thực hiện" style="margin-bottom:10px;display:none"></div>
     <button class="btn btn-main" style="font-size:18px;padding:16px" id="tnBtn">✅ TIẾP NHẬN YÊU CẦU</button>
   </div>
   <div id="staffArea" style="display:none">
     <div class="card" style="padding:10px 12px;margin-bottom:10px"><label>👷 Họ tên người tiếp nhận / thực hiện (lưu trên máy này)</label>
-      <input id="nvName" placeholder="VD: Nguyễn Văn Hùng" onchange="ls(PKEY,Object.assign(ls(PKEY)||{},{nv:this.value.trim()}))"></div>
+      <input id="nvName" placeholder="Họ và tên" onchange="ls(PKEY,Object.assign(ls(PKEY)||{},{nv:this.value.trim(),nvT:Date.now()}))"></div>
     <div class="row" style="align-items:center;margin-bottom:10px">
       <input id="staffDate" type="date"><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadStaff()">↻</button>
       <select id="staffFilter" style="flex:1"><option value="">Tất cả</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Hủy</option></select>
@@ -233,7 +237,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 
 <div id="cam"><video id="video" playsinline autoplay muted></video>
   <div id="frame"><span>Đặt thẻ HAN vào khung</span></div>
-  <div class="camctl"><button class="btn" onclick="closeCam()">Hủy</button><button class="shot" id="shotBtn" aria-label="Chụp"></button><button class="btn" onclick="closeCam();$('libInput').click()">Thư viện</button></div>
+  <div class="camctl"><button class="btn" onclick="closeCam()">Hủy</button><button class="shot" id="shotBtn" aria-label="Chụp"></button></div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="ttModal"><div class="box" style="text-align:left;max-height:88vh;overflow:auto">
@@ -268,6 +272,8 @@ const IN_GAS = typeof google!=="undefined" && google.script && google.script.run
 const ONLINE = !!(IN_GAS || API_URL);
 const QKEY="orderQueue_v2", PKEY="orderProfile_v2", MKEY="myOrders_v2", DKEY="demoOrders_v2";
 let cardDataUrl="", ocrRaw="", nguon="Tự đọc", stream=null;
+const NHAP_TAY="Nhập tay (không ảnh)";
+const isManual=()=>nguon===NHAP_TAY&&!cardDataUrl;
 const ST = {"Chờ tiếp nhận":0,"Đã tiếp nhận":1,"Hoàn thành":2,"Hủy":3,"Không thực hiện":3,"Báo ảo":4};
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const ls = (k,v) => v===undefined ? JSON.parse(localStorage.getItem(k)||"null") : localStorage.setItem(k,JSON.stringify(v));
@@ -359,7 +365,7 @@ $("manualBtn").onclick=()=>{ $("manualBox").style.display="block"; $("flList").q
 ["mCb","mRoute","mLoaiTB","mSoDK"].forEach(i=>$(i).addEventListener("input",()=>{
   const cb=$("mCb").value.trim(); setInfo(cb?{cb,route:$("mRoute").value.trim(),loaiTB:$("mLoaiTB").value.trim(),soDK:$("mSoDK").value.trim(),hang:cb.slice(0,2),nguonCB:"Nhập tay"}:null);
 }));
-const prof = ls(PKEY); if (prof){ $("vaiTro").value=prof.vaiTro||""; $("sdt").value=prof.sdt||""; $("nvName").value=prof.nv||""; }
+const prof = ls(PKEY); if (prof){ $("vaiTro").value=prof.vaiTro||""; $("sdt").value=prof.sdt||""; $("nvName").value=(prof.nvT&&Date.now()-prof.nvT<12*3600e3)?(prof.nv||""):""; }
 
 /* ---------- Điều hướng ---------- */
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
@@ -373,8 +379,6 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
 /* ---------- Camera có khung căn thẻ ---------- */
 let camTarget="req";
 function onCard(dataUrl){ camTarget="req"; return gotCard(dataUrl); }
-$("libBtn").onclick=()=>{ camTarget="req"; $("libInput").click(); };
-$("libInput").onchange = async e => { const f=e.target.files[0]; if(f) onCard(await compress(f,1400,0.88)); else camTarget="req"; e.target.value=""; };
 $("camBtn").onclick = async (keep) => {
   if (keep!==true) camTarget="req";
   if (IN_GAS) return $("camInput").click();   // trong Apps Script: mở camera điện thoại
@@ -399,7 +403,7 @@ $("camInput").onchange = async e => { const f=e.target.files[0]; if(f) onCard(aw
 function compress(file,max,q){ return new Promise(r=>{ const img=new Image(),u=URL.createObjectURL(file); img.onload=()=>{ const s=Math.min(1,max/Math.max(img.width,img.height)); const c=document.createElement("canvas"); c.width=img.width*s; c.height=img.height*s; c.getContext("2d").drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); r(c.toDataURL("image/jpeg",q)); }; img.src=u; }); }
 
 async function gotCard(dataUrl){
-  cardDataUrl=dataUrl; nguon="Tự đọc"; setRO(true);
+  cardDataUrl=dataUrl; nguon="Tự đọc"; setRO(true); $("manHint").style.display="none";
   ["soThe","hoTen","donVi","hanThe"].forEach(i=>$(i).value="");
   $("cardImg").src=dataUrl; $("idcard").style.display="flex";
   const st=$("scanStatus");
@@ -415,15 +419,26 @@ async function gotCard(dataUrl){
   }catch(e){ st.className="status err"; st.textContent="Không đọc được thẻ ("+e.message+"). Chụp lại hoặc bấm “Sửa”."; }
 }
 function setRO(ro){ ["soThe","hoTen","donVi","hanThe"].forEach(i=>$(i).readOnly=ro); }
-$("editBtn").onclick=()=>{ if(!cardDataUrl) return toast("Quét thẻ trước khi sửa.","#c62828"); setRO(false); nguon="Sửa tay"; $("hoTen").focus(); };
+$("manBtn").onclick=()=>{
+  cardDataUrl=""; ocrRaw=""; nguon=NHAP_TAY; $("idcard").style.display="none"; $("cardImg").removeAttribute("src");
+  ["soThe","hoTen","donVi","hanThe"].forEach(i=>$(i).value=""); setRO(false); $("manHint").style.display="block"; $("soThe").focus();
+};
+$("editBtn").onclick=()=>{ if(isManual()) return $("soThe").focus(); if(!cardDataUrl) return toast("Quét thẻ trước khi sửa.","#c62828"); setRO(false); nguon="Sửa tay"; $("hoTen").focus(); };
 function dmy(s){ const m=String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m?`${m[3]}-${m[2]}-${m[1]}`:""; }
+function cardErr(){
+  if(!cardDataUrl&&!isManual()) return "Bắt buộc chụp thẻ HAN hoặc bấm “Nhập tay số thẻ và họ tên”.";
+  const so=$("soThe").value.trim(), ten=$("hoTen").value.trim();
+  if(!so||!ten) return isManual()?"Nhập tay: bắt buộc nhập đủ SỐ THẺ và HỌ TÊN.":"Chưa có số thẻ / họ tên – chụp lại thẻ hoặc bấm “Sửa”.";
+  if(isManual()){ if(!/\d{4,}/.test(so)) return "Số thẻ chưa đúng (cần có ít nhất 4 chữ số, VD: HAN.06123)."; if(!/\S+\s+\S+/.test(ten)) return "Nhập đầy đủ họ và tên như trên thẻ."; }
+  return "";
+}
 function checkExpiry(){ const h=dmy($("hanThe").value); if(h && h<$("ngay").value){ toast("⚠️ Thẻ đã hết hạn ("+$("hanThe").value+") – không thể gửi phiếu.","#c62828"); return false; } return true; }
 
 /* ---------- Gửi phiếu ---------- */
 $("sendBtn").onclick = async () => {
   const err=validate(); if(err) return toast(err,"#c62828");
   const p=collect();
-  ls(PKEY,{vaiTro:p.vaiTro,sdt:p.sdt,nv:$("nvName").value});
+  ls(PKEY,Object.assign(ls(PKEY)||{},{vaiTro:p.vaiTro,sdt:p.sdt}));
   $("sendBtn").disabled=true; $("sendBtn").textContent="⏳ Đang gửi...";
   try{
     let id;
@@ -437,8 +452,7 @@ $("sendBtn").onclick = async () => {
 };
 function validate(){
   if(!editing||editing.byCard){
-    if(!cardDataUrl) return "Bắt buộc quét thẻ người yêu cầu.";
-    if(!$("soThe").value.trim()||!$("hoTen").value.trim()) return "Chưa có số thẻ / họ tên – chụp lại thẻ hoặc bấm “Sửa”.";
+    const err=cardErr(); if(err) return err;
     if(!checkExpiry()) return "Thẻ đã hết hạn.";
     if(!$("vaiTro").value) return "Chọn vai trò người yêu cầu.";
   }
@@ -562,10 +576,10 @@ async function findFlight(){
   }catch(e){ box.innerHTML='<div class="empty-list">Không tìm được – kiểm tra kết nối.</div>'; }
 }
 async function cancelFound(id,st){
-  if(!cardDataUrl||!$("soThe").value.trim()){ toast("Quét thẻ HAN của người hủy ở mục 1 trước.","#c62828"); document.querySelector('nav button[data-tab="tabNew"]').click(); return; }
+  if(cardErr()){ toast("Quét thẻ HAN hoặc nhập tay số thẻ, họ tên của người hủy ở mục 1 trước.","#c62828"); document.querySelector('nav button[data-tab="tabNew"]').click(); return; }
   const lyDo=prompt((st==="Đã tiếp nhận"?"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy:")+"\nNgười hủy: "+$("soThe").value+" - "+$("hoTen").value,""); if(lyDo===null) return;
   if(st==="Đã tiếp nhận"&&!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
-  const r=await api({action:"cancel",orderId:id,lyDo,anhThe:cardDataUrl,soThe:$("soThe").value.trim().toUpperCase(),hoTen:$("hoTen").value.trim()});
+  const r=await api({action:"cancel",orderId:id,lyDo,anhThe:cardDataUrl,nguon,soThe:$("soThe").value.trim().toUpperCase(),hoTen:$("hoTen").value.trim()});
   r.ok?toast("Đã hủy "+id+" – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); findFlight();
 }
 async function cancelOrder(cid,st){
@@ -602,11 +616,12 @@ async function openTn(){
   const r=await api({action:"get",k:stKey(),orderId:tnId}).catch(()=>({ok:false}));
   if(r.error==="NO_STAFF") return staffOut(r.msg);
   if(!r.ok||!r.items||!r.items.length){ toast("Không mở được phiếu "+tnId,"#c62828"); return; }
-  const o=r.items[0]; setNvDs(r.nvList); $("tnBox").style.display="block"; $("tnCard").innerHTML=renderCard(o,"view");
+  const o=r.items[0]; setNvDs(r.nvList); dangTruc=r.dangTruc||[]; buildPick(); $("tnBox").style.display="block"; $("tnCard").innerHTML=renderCard(o,"view");
   const can=o.trangThai==="Chờ tiếp nhận";
-  $("tnBtn").style.display=can?"flex":"none"; $("pcWrap").style.display=can?"block":"none";
+  $("tnBtn").style.display=can?"flex":"none"; $("pcWrap").style.display=can?"block":"none"; $("tdWrap").style.display=can?"block":"none";
   if(!can) $("tnCard").insertAdjacentHTML("beforeend",`<div class="hint">Phiếu đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}.</div>`);
-  $("tnBtn").onclick=async()=>{ const x=await setStatus(o.id,"Đã tiếp nhận",{phanCong:$("pcName").value.trim()}); if(x&&x.ok){ $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; } };
+  $("tnBtn").onclick=async()=>{ const td=$("tdName").value.trim(); if(!td){ toast("Chọn tên Trực Đội tiếp nhận.","#c62828"); return $("tdName").focus(); }
+    const x=await setStatus(o.id,"Đã tiếp nhận",{nv:td,phanCong:$("pcName").value.trim()}); if(x&&x.ok){ $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; } };
   window.scrollTo(0,0);
 }
 (function(){
@@ -622,18 +637,31 @@ async function loadStaff(first){
   if(!r.ok){ if(first) return toast(r.error,"#c62828"); box.innerHTML=`<div class="empty-list">${r.error}</div>`; return; }
   $("pinBox").style.display="none"; $("staffArea").style.display="block"; staffItems=r.items; setNvDs(r.nvList); drawStaff();
 }
-function setNvDs(ds){ if(ds&&ds.length) $("nvDs").innerHTML=ds.map(n=>`<option value="${n}">`).join(""); }
-function tiepNhan(id){
-  const g=[...$("nvDs").options].map(x=>x.value).slice(0,8).join(", ");
-  const pc=prompt("Tiếp nhận phiếu "+id+".\nNV được phân công cấp (không bắt buộc – để trống nếu chưa phân công):"+(g?"\nGợi ý: "+g:""),"");
-  if(pc===null) return; setStatus(id,"Đã tiếp nhận",{phanCong:pc.trim()});
+let dangTruc=[];
+const escH=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function pickSel(sel,inp){ const v=sel.value; $(inp).style.display=v==="__khac"?"block":"none"; $(inp).value=v==="__khac"?"":v; if(v==="__khac") $(inp).focus(); }
+function fillSel(id,list,first,keepOther){
+  const g={}; list.forEach(p=>{ const k=(p.phan||"Khác")+(p.uuTien?" · giao ca":" · đang trực"); (g[k]=g[k]||[]).push(p); });
+  let h=`<option value="">${first}</option>`;
+  Object.keys(g).sort((a,b)=>(a.includes("giao ca")-b.includes("giao ca"))||a.localeCompare(b)).forEach(k=>{ h+=`<optgroup label="${escH(k)}">`+g[k].map(p=>`<option value="${escH(p.ten)}">${escH(p.ten)} (${escH(p.ca)})</option>`).join("")+`</optgroup>`; });
+  if(keepOther&&keepOther.length) h+=`<optgroup label="Danh sách NV khác">`+keepOther.map(n=>`<option value="${escH(n)}">${escH(n)}</option>`).join("")+`</optgroup>`;
+  h+=`<option value="__khac">✏️ Người khác – gõ tên…</option>`; $(id).innerHTML=h;
 }
+function buildPick(){
+  const td=dangTruc.filter(p=>p.trucDoi), nv=dangTruc.filter(p=>!p.trucDoi);
+  const ds=[...$("nvDs").options].map(o=>o.value).filter(n=>!dangTruc.some(p=>p.ten===n));
+  fillSel("tdSel",td,td.length?"— Chọn Trực Đội —":"— Chọn Trực Đội (chưa đọc được lịch trực) —",td.length?[]:ds);
+  fillSel("pcSel",nv,"— Chưa phân công —",nv.length?[]:ds);
+  ["tdName","pcName"].forEach(i=>{ $(i).value=""; $(i).style.display="none"; });
+}
+function setNvDs(ds){ if(ds&&ds.length) $("nvDs").innerHTML=ds.map(n=>`<option value="${n}">`).join(""); }
+function tiepNhan(id){ tnId=id; openTn(); }
 function drawStaff(){ const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
   $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có phiếu.</div>'; }
 $("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
 async function setStatus(id,st,extra){
   if(!ONLINE){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.id===id?Object.assign(o,{trangThai:st,nv:$("nvName").value},extra&&extra.lyDo?{lyDo:extra.lyDo}:{}):o)); staffItems=ls(DKEY); return drawStaff(); }
-  if(ONLINE&&needName()) return {ok:false};
+  if(ONLINE&&!(extra&&extra.nv)&&needName()) return {ok:false};
   const r=await api(Object.assign({action:"confirm",k:stKey(),orderId:id,nv:$("nvName").value,status:st},extra||{}));
   if(r.error==="NO_STAFF"){ staffOut(r.msg); return r; }
   r.ok?toast(id+" → "+st,"#2e7d32"):toast(r.error,"#c62828"); loadStaff();
