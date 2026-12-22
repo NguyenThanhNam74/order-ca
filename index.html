@@ -14,7 +14,15 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#eef1f5;color:var(--txt);font-size:16px}
 header{background:var(--navy);color:#fff;padding:12px 16px;position:sticky;top:0;z-index:5}
-header h1{margin:0;font-size:16px}header small{opacity:.85;font-size:12px}
+header h1{margin:0;font-size:16px;padding-right:86px}
+#langSw{position:absolute;right:12px;top:12px;display:flex;border:1px solid rgba(255,255,255,.55);border-radius:14px;overflow:hidden}
+#langSw button{background:transparent;color:#fff;border:0;padding:4px 9px;font-size:12px;font-weight:700;font-family:inherit}
+#langSw button.on{background:#fff;color:var(--navy)}
+#langOv{position:fixed;inset:0;z-index:50;background:rgba(11,33,64,.94);display:none;align-items:center;justify-content:center;padding:20px}
+#langOv .box{background:#fff;border-radius:16px;padding:22px 18px;max-width:360px;width:100%;text-align:center}
+#langOv h2{margin:4px 0 2px;font-size:17px;color:var(--navy)}#langOv p{margin:0 0 16px;color:#555;font-size:13px}
+#langOv button{display:block;width:100%;margin:10px 0;padding:15px;font-size:17px;font-weight:700;border-radius:12px;border:2px solid var(--blue);background:#fff;color:var(--navy);font-family:inherit}
+#langOv button:active{background:var(--blue);color:#fff}header small{opacity:.85;font-size:12px}
 main{max-width:640px;margin:0 auto;padding:12px 12px 150px}
 .tab{display:none}.tab.on{display:block}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -84,6 +92,13 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 .chips button.none{border-color:#bbb;color:#555}
 .chips button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .chips button.on::before{content:"✓ "}
+.tbsel{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
+.tbsel .tbl{font-size:13px;color:#555;margin-right:2px}
+.tbsel button{padding:7px 12px;border:1.5px dashed #6a8fc8;background:#f4f8ff;color:#0b3a6e;border-radius:10px;font-size:14px;font-weight:600;font-family:inherit}
+.tbsel button.on{background:#0b3a6e;color:#fff;border-style:solid;border-color:#0b3a6e}
+.tbsel button.on::before{content:"✓ "}
+.tbsel button.dis{opacity:.45;text-decoration:line-through}
+.tbsel .need{font-size:12.5px;color:#c62828;width:100%}
 .sv2{border:1px solid var(--line);border-left:4px solid #b9c6d6;border-radius:12px;padding:12px;margin-top:12px}
 .sv2.on{border-left-color:var(--blue);border-color:#9fbbe0}
 .sv2-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
@@ -114,6 +129,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 </head>
 <body>
 <header>
+  <div id="langSw"><button type="button" data-l="vi">VI</button><button type="button" data-l="en">EN</button></div>
   <h1>PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ</h1>
   <small>Cầu hành khách T2 · Cảng HKQT Nội Bài · Ground support service request (GPU / Water / PCA)</small>
 </header>
@@ -146,7 +162,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
     <button type="button" class="btn btn-sm btn-ghost" id="editBtn" style="margin-top:8px">✏️ Sửa nếu đọc sai</button>
     <div class="row">
       <div><label>Vai trò <span class="req">*</span></label>
-        <select id="vaiTro"><option value="">-- Chọn --</option><option>Hãng hàng không</option><option>Phục vụ mặt đất</option><option>Thợ máy</option><option>Khác</option></select></div>
+        <select id="vaiTro"><option value="">-- Chọn --</option><option value="Hãng hàng không">Hãng hàng không</option><option value="Phục vụ mặt đất">Phục vụ mặt đất</option><option value="Thợ máy">Thợ máy</option><option value="Khác">Khác</option></select></div>
       <div><label>Điện thoại</label><input id="sdt" type="tel" inputmode="tel"></div>
     </div>
   </div>
@@ -266,6 +282,35 @@ const SVC = [
   {k:"khi",  ic:"🌬", ten:"Khí - PCA",       tg:"khí",  loai:["45T","90T"]}
 ];
 const DV_NUOC = ["%","lít","gallon"];
+/* Danh mục GPU / PCA cố định theo vị trí (khớp TB_DANH_MUC trên máy chủ) */
+const TBC=(()=>{ const g={},k={}; const add=(o,l,cap,list)=>list.forEach(x=>{ const m=x.match(/^(\d+)([AB]?)$/),c=+m[1]; (o[c]=o[c]||[]).push({ma:l+" "+String(c).padStart(2,"0")+m[2],cap}); });
+  add(g,"GPU","180KVA",["14A","14B","15B","16B","19B","20B","21B","22B","25B","26B","27B"]);
+  add(g,"GPU","90KVA",["17A","17B","18A","18B","23A","23B","24A","24B"]);
+  add(k,"PCA","90T",["12B","14A","14B","15B","16B","19B","20B","21B","22B","25B","26B","27B","28B"]);
+  add(k,"PCA","45T",["02","03","04","05","06","07","08","17A","17B","18A","18B","23A","23B","24A","24B","30","31","32","33"]);
+  return {dien:g,khi:k}; })();
+let tbSel={dien:[],khi:[]}, tbDown={dien:[],khi:[]}, tbPending=null;
+const tbUnits=k=>TBC[k]?(TBC[k][+$("cau").value]||[]):[];
+const tbAvail=(k,cap)=>tbUnits(k).filter(u=>!tbDown[k].includes(u.ma)&&(!cap||u.cap===cap));
+function renderTb(k){
+  const box=$("tbs_"+k); if(!box) return; const units=tbUnits(k);
+  if(!$("cau").value||!units.length){ box.innerHTML=""; return; }
+  const need=chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length;
+  box.innerHTML=`<span class="tbl">Thiết bị tại vị trí:</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma), on=tbSel[k].includes(u.ma);
+    return `<button type="button" class="${on?"on":""} ${dn?"dis":""}" data-ma="${u.ma}" data-cap="${u.cap}" ${dn?"disabled":""}>${u.ma.replace(" ","")} · ${u.cap}</button>`; }).join("")
+    +(need?`<span class="need">Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).</span>`:"");
+  box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    const ma=b.dataset.ma; tbSel[k]=tbSel[k].includes(ma)?tbSel[k].filter(x=>x!==ma):tbSel[k].concat(ma);
+    if(tbSel[k].length && chosen(k)!==b.dataset.cap){ const btn=[...$("seg_"+k).querySelectorAll("button")].find(x=>x.dataset.v===b.dataset.cap); if(btn) btn.click(); }
+    renderTb(k);
+  });
+}
+function tbAfterSeg(k,v){
+  if(!TBC[k]) return;
+  if(!v) tbSel[k]=[];
+  else { tbSel[k]=tbSel[k].filter(ma=>tbAvail(k,v).some(u=>u.ma===ma)); const a=tbAvail(k,v); if(a.length===1) tbSel[k]=[a[0].ma]; }
+  renderTb(k);
+}
 /* =============================================== */
 const $ = id => document.getElementById(id);
 const IN_GAS = typeof google!=="undefined" && google.script && google.script.run;  // đang chạy trong Apps Script
@@ -287,18 +332,19 @@ $("svcBox").innerHTML = SVC.map(s=>`
     <div class="sv2-head"><b>${s.ic} ${s.ten}</b>
       <div class="chips" id="seg_${s.k}"><button type="button" class="none on" data-v="">Không</button>${s.loai.map(l=>`<button type="button" data-v="${l}">${l}</button>`).join("")}</div></div>
     <div class="svdown" id="down_${s.k}"></div><div class="svwarn" id="warn_${s.k}"></div>
+    ${s.k!=="nuoc"?`<div class="tbsel" id="tbs_${s.k}"></div>`:""}
     <div class="sv2-body">
       ${s.noTime?"":`<div class="row"><div><label>Thời gian mở cấp ${s.tg}</label><input type="datetime-local" id="tu_${s.k}"></div>
         <div><label>Thời gian đóng cấp ${s.tg}</label><input type="datetime-local" id="den_${s.k}"></div></div>`}
       ${s.luong?`<div class="row"><div><label>Lượng nước cấp <span class="req">*</span></label><input type="number" inputmode="decimal" min="0" step="any" id="luong_${s.k}" placeholder="VD: 80"></div>
-        <div><label>Đơn vị</label><select id="dvl_${s.k}">${DV_NUOC.map(u=>`<option>${u}</option>`).join("")}</select></div></div>`:""}
+        <div><label>Đơn vị</label><select id="dvl_${s.k}">${DV_NUOC.map(u=>`<option value="${u}">${u}</option>`).join("")}</select></div></div>`:""}
       ${s.noTime?"":`<div class="err" id="err_${s.k}">Giờ đóng cấp ${s.tg} phải lớn hơn giờ mở cấp ${s.tg}!</div>`}
     </div></div>`).join("");
 const nowLocal = () => { const d=new Date(); d.setSeconds(0,0); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
 SVC.forEach(s=>{
   $("seg_"+s.k).querySelectorAll("button").forEach(b=>b.onclick=()=>{
     $("seg_"+s.k).querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
-    const on=!!b.dataset.v; $("svc_"+s.k).classList.toggle("on",on);
+    const on=!!b.dataset.v; $("svc_"+s.k).classList.toggle("on",on); tbAfterSeg(s.k,b.dataset.v);
     if(s.noTime) return;
     if(on && !$("tu_"+s.k).value) $("tu_"+s.k).value = selFl && selFl.tuGoiY ? selFl.tuGoiY : nowLocal();
     if(on && !$("den_"+s.k).value && selFl && selFl.denGoiY) $("den_"+s.k).value = selFl.denGoiY;
@@ -336,10 +382,11 @@ function showDown(st){
       if(na&&b.classList.contains("on")) $("seg_"+s.k).querySelector("button.none").click();
     });
     if(lock) $("seg_"+s.k).querySelector("button.none").click();
+    if(TBC[s.k]){ tbDown[s.k]=(t.down||[]).map(x=>x.ma); tbSel[s.k]=tbSel[s.k].filter(m=>!tbDown[s.k].includes(m)); renderTb(s.k); }
   });
 }
 async function loadFlights(){
-  setInfo(null); showDown({}); flItems=[]; $("flList").style.display="none"; $("flList").innerHTML=""; updLabel();
+  tbSel={dien:[],khi:[]}; setInfo(null); showDown({}); flItems=[]; $("flList").style.display="none"; $("flList").innerHTML=""; updLabel();
   if(!$("ngay").value||!$("cau").value){ $("flMsg").textContent="Chọn ngày bay và vị trí đỗ để hiện danh sách chuyến bay."; return; }
   if(!ONLINE){ $("flMsg").textContent="DEMO: chưa kết nối máy chủ – bấm “nhập tay”."; return; }
   $("flMsg").textContent="⏳ Đang lấy chuyến bay từ ACDM...";
@@ -458,6 +505,8 @@ function validate(){
   }
   if(!$("ngay").value||!$("cau").value) return "Chọn ngày bay và vị trí đỗ.";
   if(!selFl||!selFl.cb) return "Chọn chuyến bay trong danh sách (hoặc nhập tay).";
+  for(const k of ["dien","khi"]) if(chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length)
+    return "Chọn thiết bị "+(k==="dien"?"GPU":"PCA")+" cần cấp ("+tbAvail(k,chosen(k)).map(u=>u.ma.replace(" ","")).join(" / ")+").";
   if(!SVC.some(s=>chosen(s.k))) return "Chọn ít nhất 01 dịch vụ (Điện / Nước / Khí).";
   for(const s of SVC) if(chosen(s.k)){
     if($("svc_"+s.k).classList.contains("locked")) return $("down_"+s.k).textContent.replace("⛔ ","");
@@ -473,8 +522,8 @@ function validate(){
 
 function collect(){
   const v=id=>$(id).value.trim(), sv=k=>chosen(k)?Object.assign({loai:chosen(k),tu:$("tu_"+k)?v("tu_"+k):"",den:$("den_"+k)?v("den_"+k):""},
-    k==="nuoc"?{luong:+v("luong_nuoc"),dvLuong:v("dvl_nuoc")}:{}):null, f=selFl||{};
-  return { key:APP_KEY, action:"submit", clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
+    k==="nuoc"?{luong:+v("luong_nuoc"),dvLuong:v("dvl_nuoc")}:{tb:tbSel[k].join(", ")}):null, f=selFl||{};
+  return { key:APP_KEY, action:"submit", ver:"v8", clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
     soThe:v("soThe").toUpperCase(), hoTen:v("hoTen"), donVi:v("donVi"), hanThe:v("hanThe"), nguon, vaiTro:v("vaiTro"), sdt:v("sdt"),
     ngay:v("ngay"), cau:v("cau"), loaiChuyen:v("loaiChuyen"), cb:f.cb, route:f.route||"", soDK:f.soDK||"", loaiTB:f.loaiTB||"", hang:f.hang||"", nguonCB:f.nguonCB||"Nhập tay",
     dien:sv("dien"), nuoc:sv("nuoc"), khi:sv("khi"), ghiChu:v("ghiChu"), anhThe:cardDataUrl, ocrText:ocrRaw.slice(0,1500), thietBi:navigator.userAgent.slice(0,150),
@@ -503,6 +552,7 @@ async function startEditO(o,byCard){
     (b||seg.querySelector("button.none")).click();
     if(x&&!s.noTime){ $("tu_"+s.k).value=toDT(x.tu); $("den_"+s.k).value=toDT(x.den); checkTime(s.k); }
     if(x&&s.luong){ $("luong_"+s.k).value=x.luong||""; $("dvl_"+s.k).value=x.dvLuong||"%"; }
+    if(x&&x.tb&&TBC[s.k]){ tbSel[s.k]=String(x.tb).split(/\s*,\s*/).filter(m=>tbAvail(s.k,x.loai).some(u=>u.ma===m)); renderTb(s.k); }
   });
   $("ghiChu").value=o.ghiChu||""; $("camKet").checked=false;
   toast("Đã nạp phiếu "+o.id+" – chỉnh sửa rồi bấm GỬI PHIẾU YÊU CẦU.","#1e5fb3");
@@ -536,7 +586,7 @@ function renderCard(o, mode){
   const fl=(lbl,ic,no,rt)=>`<div><div class="lbl">${ic} ${lbl}</div>${no?`<div class="no">${no}</div><div class="rt">${rt||""}</div>${o.soDK||o.loaiTB?`<div class="rt">${[o.soDK,o.loaiTB].filter(Boolean).join(" · ")}</div>`:""}<span class="stand">${cau}</span>`:`<div class="empty">—</div>`}</div>`;
   const hm=t=>{ const m=String(t||"").match(/(\d{2}:\d{2})$/); return m?m[1]:String(t||""); };
   const dd=t=>{ let m=String(t||"").match(/^(\d{2}\/\d{2}\/\d{4})/); if(m) return m[1]; m=String(t||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}/${m[2]}/${m[1]}`:o.ngay; };
-  const sv=(ic,t,x)=>x?`<div><div class="h">${ic} ${t}</div><div class="v">${x.loai}</div>${x.luong?`<div class="t"><b>${x.luong}${x.dvLuong==="%"?"%":" "+x.dvLuong}</b></div>`:""}${x.tu?`<div class="t">${hm(x.tu)} - ${hm(x.den)}</div><div class="t">${dd(x.tu)}</div>`:`<div class="t">${o.ngay}</div>`}</div>`:`<div class="off"><div class="h">${ic} ${t}</div><div class="v">—</div></div>`;
+  const sv=(ic,t,x)=>x?`<div><div class="h">${ic} ${t}</div><div class="v">${x.loai}</div>${x.tb?`<div class="t"><b>${String(x.tb).replace(/ (?=\d)/g,"")}</b></div>`:""}${x.luong?`<div class="t"><b>${x.luong}${x.dvLuong==="%"?"%":" "+x.dvLuong}</b></div>`:""}${x.tu?`<div class="t">${hm(x.tu)} - ${hm(x.den)}</div><div class="t">${dd(x.tu)}</div>`:`<div class="t">${o.ngay}</div>`}</div>`:`<div class="off"><div class="h">${ic} ${t}</div><div class="v">—</div></div>`;
   let acts="";
   const open=o.trangThai==="Chờ tiếp nhận"||o.trangThai==="Đã tiếp nhận";
   if(mode==="found" && open) acts=`<button class="btn btn-sm btn-ghost" onclick="startEditFound('${o.id}')">✏️ Sửa</button><button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelFound('${o.id}','${o.trangThai}')">🗑 Hủy</button>`;
@@ -715,6 +765,138 @@ if(!IN_GAS && "serviceWorker" in navigator) navigator.serviceWorker.register("sw
 let deferred; window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferred=e; $("installBox").style.display="block"; });
 $("installBtn").onclick=async()=>{ if(!deferred) return; deferred.prompt(); await deferred.userChoice; $("installBox").style.display="none"; };
 if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !(matchMedia("(display-mode: standalone)").matches||navigator.standalone)) $("iosBox").style.display="block";
+</script>
+<div id="langOv"><div class="box">
+  <div style="font-size:40px">✈️</div>
+  <h2>PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ<br>GROUND SUPPORT SERVICE REQUEST</h2>
+  <p>Cảng HKQT Nội Bài · Noi Bai International Airport<br>Chọn ngôn ngữ / Choose your language</p>
+  <button type="button" data-setlang="vi">🇻🇳 Tiếng Việt</button>
+  <button type="button" data-setlang="en">🇬🇧 English</button>
+</div></div>
+<script>
+/* ===== v8: SONG NGỮ VIỆT / ENGLISH cho phần người gửi phiếu (giá trị gửi máy chủ giữ nguyên tiếng Việt) ===== */
+const LKEY="lang_v1"; let LANG=(()=>{ try{ return localStorage.getItem(LKEY)||""; }catch(e){ return ""; } })();
+const EN={
+"PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ":"GROUND SUPPORT SERVICE REQUEST",
+"Cầu hành khách T2 · Cảng HKQT Nội Bài · Ground support service request (GPU / Water / PCA)":"Passenger Boarding Bridges T2 · Noi Bai International Airport · GPU / Potable water / PCA",
+"Gửi phiếu YC":"New request","Phiếu của tôi":"My requests","Tiếp nhận YC":"Staff",
+"✏️ Đang":"✏️ You are","SỬA phiếu":"EDITING request","– gửi lại sẽ thay thế phiếu cũ.":"– submitting will replace the old request.","Bỏ sửa":"Cancel edit",
+"Người yêu cầu":"Requester","📷 Quét thẻ người yêu cầu (Scan ID card)":"📷 Scan requester's HAN ID card",
+"⌨️ Nhập tay số thẻ và họ tên (không gửi ảnh thẻ)":"⌨️ Enter card No. and name manually (no card photo)",
+"⌨️ Đang nhập tay:":"⌨️ Manual entry:","bắt buộc":"you must","nhập đủ":"enter both the","số thẻ":"card No.","và":"and","họ tên":"full name",
+"đúng như trên thẻ HAN. Phiếu được đánh dấu “nhập tay” để NV cầu đối chiếu thẻ khi phục vụ.":"exactly as shown on the HAN card. The request is marked “manual entry” and bridge staff will check your card on service.",
+"Bắt buộc. Chụp thẻ HAN (đặt thẻ vào khung vàng, tránh lóa) – số thẻ, họ tên được đọc tự động. Không muốn gửi ảnh thẻ: bấm “Nhập tay”.":"Required. Photograph your HAN airport ID card (inside the yellow frame, avoid glare) – card No. and name are read automatically. Prefer not to send a card photo: tap “Manual entry”.",
+"Số thẻ":"Card No.","Hạn thẻ":"Card expiry","Họ và tên":"Full name","Đơn vị":"Unit","✏️ Sửa nếu đọc sai":"✏️ Edit if misread","Vai trò":"Role",
+"-- Chọn --":"-- Select --","Hãng hàng không":"Airline","Phục vụ mặt đất":"Ground handling","Thợ máy":"Aircraft engineer","Khác":"Other","Điện thoại":"Phone",
+"Chuyến bay":"Flight","Vùng làm việc":"Work area","Loại chuyến":"Flight type","Chuyến bay đi":"Departure","Chuyến bay đến":"Arrival","Ngày bay":"Flight date",
+"Vị trí đỗ (T2)":"Parking stand (T2)","Route":"Route","Loại tàu":"Aircraft type","Đăng ký tàu":"Registration","Mã hãng":"Airline code","Vị trí đỗ":"Stand",
+"✏️ Không có trong danh sách – nhập tay":"✏️ Not in the list – enter manually","Số hiệu CB":"Flight No.","Dịch vụ":"Services",
+"Chọn loại cho từng dịch vụ (chọn “Không” nếu không sử dụng).":"Select the type for each service (choose “None” if not needed).",
+"⚡ Điện - GPU":"⚡ Power - GPU","💧 Nước sạch - PWS":"💧 Potable water - PWS","🌬 Khí - PCA":"🌬 Pre-conditioned air - PCA","Không":"None",
+"Thiết bị tại vị trí:":"Units at this stand:","Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).":"Select the unit(s) to use (you may select both A + B).",
+"Thời gian mở cấp điện":"Power ON time","Thời gian đóng cấp điện":"Power OFF time","Thời gian mở cấp khí":"PCA ON time","Thời gian đóng cấp khí":"PCA OFF time",
+"Giờ đóng cấp điện phải lớn hơn giờ mở cấp điện!":"Power OFF time must be later than ON time!","Giờ đóng cấp khí phải lớn hơn giờ mở cấp khí!":"PCA OFF time must be later than ON time!",
+"Lượng nước cấp":"Water quantity","lít":"litres","Ghi chú":"Remarks",
+"Tôi xác nhận thông tin phiếu chính xác và chịu trách nhiệm về dịch vụ đã đăng ký.":"I confirm the information is correct and I am responsible for the services requested.",
+"(I confirm this service request.)":"","📤 GỬI PHIẾU YÊU CẦU":"📤 SUBMIT REQUEST","⏳ Đang gửi...":"⏳ Sending...",
+"🔎 Tìm phiếu theo số hiệu chuyến bay":"🔎 Find requests by flight number",
+"Dùng khi cần SỬA / HỦY phiếu đã gửi từ máy khác hoặc do đồng nghiệp gửi. Phải quét thẻ HAN của người sửa/hủy (mục 1 – tab Gửi phiếu YC).":"Use this to EDIT / CANCEL a request sent from another phone or by a colleague. The HAN card of the person editing/cancelling must be scanned first (section 1 – New request tab).",
+"Tìm":"Search","↻ Làm mới":"↻ Refresh",
+"Chưa có phiếu nào từ máy này.":"No requests from this phone yet.","Chưa có phiếu.":"No requests yet.","⏳ Đang tải...":"⏳ Loading...","Không tải được – kiểm tra kết nối.":"Could not load – check your connection.",
+"⏳ Đang tìm...":"⏳ Searching...","Không tìm được – kiểm tra kết nối.":"Search failed – check your connection.","DEMO – cần kết nối máy chủ.":"DEMO – server connection required.",
+"ĐẾN":"ARR","ĐI":"DEP","Điện":"Power","Nước":"Water","Khí":"PCA","✏️ Sửa":"✏️ Edit","🗑 Hủy":"🗑 Cancel",
+"Chờ tiếp nhận":"Pending","Đã tiếp nhận":"Accepted","Hoàn thành":"Completed","Hủy":"Cancelled","Không thực hiện":"Not performed","Báo ảo":"False request",
+"✔ Thực tế khớp phiếu":"✔ Actual service matches the request",
+"Đã gửi phiếu yêu cầu – Chờ tiếp nhận":"Request sent – Pending acceptance",
+"BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.":"The boarding bridge team has been notified. Track the status under “My requests”.",
+"Gửi phiếu mới":"New request","Cài ứng dụng lên màn hình chính":"Add the app to your home screen","để lần sau mở nhanh.":"for quick access next time.","Cài đặt ứng dụng":"Install app",
+"📲 iPhone: bấm":"📲 iPhone: tap","Chia sẻ":"Share","Thêm vào MH chính":"Add to Home Screen","để cài ứng dụng.":"to install the app.",
+"Chọn ngày bay và vị trí đỗ để hiện danh sách chuyến bay.":"Select the flight date and stand to list the flights.",
+"⏳ Đang lấy chuyến bay từ ACDM...":"⏳ Loading flights from A-CDM...","Chạm để chọn chuyến:":"Tap to select a flight:",
+"Không có chuyến bay tại vị trí này – bấm “nhập tay”.":"No flights at this stand – tap “enter manually”.","DEMO: chưa kết nối máy chủ – bấm “nhập tay”.":"DEMO: no server – tap “enter manually”.",
+"DEMO: chưa có máy chủ đọc thẻ – bấm “Sửa” để nhập.":"DEMO: no card-reading server – tap “Edit” to type.","⏳ Đang đọc thẻ...":"⏳ Reading card...",
+"✔ Đã đọc thẻ. Kiểm tra lại số thẻ, họ tên.":"✔ Card read. Please check the card No. and name.",
+"Chưa đọc đủ thông tin – chụp lại (tránh lóa) hoặc bấm “Sửa”.":"Could not read all details – retake the photo (avoid glare) or tap “Edit”.",
+"Bắt buộc chụp thẻ HAN hoặc bấm “Nhập tay số thẻ và họ tên”.":"Please scan your HAN card or tap “Enter card No. and name manually”.",
+"Nhập tay: bắt buộc nhập đủ SỐ THẺ và HỌ TÊN.":"Manual entry: CARD No. and FULL NAME are both required.",
+"Chưa có số thẻ / họ tên – chụp lại thẻ hoặc bấm “Sửa”.":"Card No. / name missing – rescan the card or tap “Edit”.",
+"Số thẻ chưa đúng (cần có ít nhất 4 chữ số, VD: HAN.06123).":"Invalid card No. (at least 4 digits, e.g. HAN.06123).","Nhập đầy đủ họ và tên như trên thẻ.":"Enter your full name as shown on the card.",
+"Quét thẻ trước khi sửa.":"Scan the card before editing.","Thẻ đã hết hạn.":"Card expired.","Chọn vai trò người yêu cầu.":"Please select your role.",
+"Chọn ngày bay và vị trí đỗ.":"Please select the flight date and stand.","Chọn chuyến bay trong danh sách (hoặc nhập tay).":"Please select a flight from the list (or enter it manually).",
+"Chọn ít nhất 01 dịch vụ (Điện / Nước / Khí).":"Select at least one service (Power / Water / PCA).","Nhập lượng nước cấp.":"Enter the water quantity.",
+"Lượng nước theo % không quá 100.":"Water quantity in % cannot exceed 100.","Vui lòng tích ô xác nhận.":"Please tick the confirmation box.",
+"Mất kết nối – phiếu đã lưu trên máy, sẽ TỰ GỬI khi có mạng.":"No connection – the request is saved on this phone and will be SENT AUTOMATICALLY when online.",
+"Nhập số hiệu chuyến bay.":"Enter the flight number.",
+"Quét thẻ HAN hoặc nhập tay số thẻ, họ tên của người hủy ở mục 1 trước.":"First scan the HAN card (or enter card No. and name) of the person cancelling in section 1.",
+"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"This request has ALREADY BEEN ACCEPTED – enter the reason for cancelling (required):",
+"Lý do hủy:":"Reason for cancelling:","Lý do hủy (không bắt buộc):":"Reason for cancelling (optional):","Cần ghi lý do hủy.":"A cancellation reason is required.",
+"Đã hủy phiếu – BOT đã báo NV cầu.":"Request cancelled – bridge staff have been notified.",
+"Thiếu thời gian mở/đóng cấp":"ON/OFF time missing","Giờ đóng cấp phải lớn hơn giờ mở cấp":"OFF time must be later than ON time","Thiếu lượng nước cấp":"Water quantity missing"
+};
+const TGEN={"điện":"power","khí":"PCA","nước":"water"};
+const ENP=[
+ [/^Cầu (\d+)$/,"Stand $1"],
+ [/^(\S+) (ĐẾN|ĐI|Điện|Nước|Khí)$/,(m,ic,w)=>ic+" "+EN[w]],
+ [/^Số hiệu chuyến bay (đi|đến)(?: \((\d+)\))?$/,(m,a,n)=>(a==="đến"?"Arrival":"Departure")+" flights"+(n?" ("+n+")":"")],
+ [/^tại vị trí (\d+) dừng hoạt động\.$/,"at stand $1 is out of service."],
+ [/^Không có phiếu đang hiệu lực \(Chờ tiếp nhận \/ Đã tiếp nhận\) của chuyến (.+)\.$/,"No active requests (Pending / Accepted) for flight $1."],
+ [/^✏️ Thay thế cho (.+)$/,"✏️ Replaces $1"],[/^⚠️ Thực tế: (.+)$/,"⚠️ Actual: $1"],
+ [/^⏳ (\d+) phiếu chưa gửi được – đang chờ mạng\.$/,"⏳ $1 request(s) not sent yet – waiting for network."],
+ [/^(\S+) – cần QUÉT THẺ HAN người sửa ở mục 1$/,"$1 – SCAN the HAN card of the person editing in section 1"],
+ [/^Không đọc được thẻ \((.*)\)\. Chụp lại hoặc bấm “Sửa”\.$/,"Could not read the card ($1). Retake the photo or tap “Edit”."],
+ [/^⚠️ Thẻ đã hết hạn \((.*)\) – không thể gửi phiếu\.$/,"⚠️ Card expired ($1) – the request cannot be sent."],
+ [/^Chọn thiết bị (GPU|PCA) cần cấp \((.*)\)\.?$/,"Please select the $1 unit(s) to use ($2)."],
+ [/^Nhập thời gian mở \/ đóng cấp (điện|khí)\.$/,(m,a)=>"Enter the ON / OFF time for "+TGEN[a]+"."],
+ [/^Giờ đóng cấp (điện|khí) phải lớn hơn giờ mở cấp (?:điện|khí)\.$/,(m,a)=>TGEN[a].replace(/^p/,"P")+" OFF time must be later than ON time."],
+ [/^Đã sửa: (.+)$/,"Updated: $1"],[/^Gửi không thành công: (.+)$/,(m,a)=>"Sending failed: "+tr(a)],
+ [/^Lý do sửa phiếu (\S+) \(VD: đổi giờ, đổi tàu, đổi vị trí\.\.\.\):$/,"Reason for editing request $1 (e.g. time, aircraft or stand change):"],
+ [/^Đã nạp phiếu (\S+) – chỉnh sửa rồi bấm GỬI PHIẾU YÊU CẦU\.$/,"Request $1 loaded – make your changes and tap SUBMIT REQUEST."],
+ [/^Đã gửi bù phiếu (.+)$/,"Queued request sent: $1"],[/^Người hủy: (.*)$/,"Cancelled by: $1"],
+ [/^Đã hủy (\S+) – BOT đã báo NV cầu\.$/,"Cancelled $1 – bridge staff have been notified."],
+ [/^VD: (.+)$/,"e.g. $1"],
+ [/^Vị trí (\d+) không có (GPU|PCA|PWS) cố định, hãng gọi xe của PVMĐ\.$/,"Stand $1 has no fixed $2 – please request a mobile unit from your ground handler."],
+ [/^(.+) hỏng, hãng gọi xe của PVMĐ\.$/,"$1 out of service – please request a mobile unit from your ground handler."],
+ [/^(.+) hỏng, cấp bằng (.+)\.$/,"$1 out of service – service will be provided by $2."],
+ [/^Vị trí (\d+) chỉ cấp được (.+) cho dịch vụ (\S+)$/,"Stand $1 can only supply $2 for $3"],
+ [/^(.+) không có tại vị trí (\d+)$/,"$1 is not installed at stand $2"],
+ [/^(.+) là loại (\S+), không phải (\S+)$/,"$1 is $2, not $3"],
+ [/^(.+) đang dừng hoạt động – chọn thiết bị khác$/,"$1 is out of service – select another unit"],
+ [/^⛔ (.+)$/,(m,a)=>"⛔ "+tr(a)],[/^⚠️ (.+)$/,(m,a)=>"⚠️ "+tr(a)]
+];
+const SUBS=Object.keys(EN).filter(k=>k.length>=15).sort((a,b)=>b.length-a.length);
+function tr(s){
+  if(LANG!=="en"||s==null) return s; s=String(s);
+  if(s.indexOf("\n")>=0) return s.split("\n").map(tr).join("\n");
+  const lead=s.match(/^\s*/)[0], tail=s.match(/\s*$/)[0], k=s.trim().replace(/\s+/g," "); if(!k) return s;
+  if(Object.prototype.hasOwnProperty.call(EN,k)) return lead+EN[k]+tail;
+  for(const [re,rp] of ENP) if(re.test(k)) return lead+k.replace(re,rp)+tail;
+  let o=k, hit=false; for(const p of SUBS) if(o.indexOf(p)>=0){ o=o.split(p).join(EN[p]); hit=true; }
+  if(hit) return lead+o.replace(/Lịch bay ACDM cập nhật ([^.]+)\./,"A-CDM schedule updated $1.").replace(/ – đang dùng lịch bay dự phòng\./," – using the backup schedule.")+tail;
+  return s;
+}
+const TR_ROOTS=["header","nav","#tabNew","#tabMine","#okModal","#installBox","#iosBox","#queueBox","#toast","#demoNote"];
+function trNode(n){
+  if(n.nodeType===3){ const cur=n.nodeValue; if(n.__out!==cur) n.__vi=cur; const out=LANG==="en"?tr(n.__vi):n.__vi; if(out!==cur) n.nodeValue=out; n.__out=out; return; }
+  if(n.nodeType!==1||n.id==="tabStaff"||n.id==="langOv") return;
+  if(n.placeholder!==undefined&&n.getAttribute("placeholder")!=null){ const cur=n.getAttribute("placeholder"); if(n.__pout!==cur) n.__pvi=cur; const out=LANG==="en"?tr(n.__pvi):n.__pvi; if(out!==cur) n.setAttribute("placeholder",out); n.__pout=out; }
+  n.childNodes.forEach(trNode);
+}
+function trAll(){ TR_ROOTS.forEach(s=>document.querySelectorAll(s).forEach(trNode)); }
+const inRoot=n=>{ const e=n.nodeType===1?n:n.parentElement; return e&&!e.closest("#tabStaff,#langOv")&&TR_ROOTS.some(s=>e.closest(s)); };
+let trBusy=false;
+new MutationObserver(ms=>{ if(trBusy) return; trBusy=true;
+  try{ ms.forEach(m=>{ if(m.type==="characterData"){ if(inRoot(m.target)) trNode(m.target); } else if(m.type==="attributes"){ if(inRoot(m.target)) trNode(m.target); } else m.addedNodes.forEach(n=>{ if(inRoot(n)) trNode(n); }); }); }
+  finally{ trBusy=false; } }).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:["placeholder"]});
+const _prompt=window.prompt.bind(window), _confirm=window.confirm.bind(window);
+window.prompt=(m,d)=>_prompt(tr(m),d); window.confirm=m=>_confirm(tr(m));
+function setLang(l){
+  LANG=l; try{ localStorage.setItem(LKEY,l); }catch(e){}
+  document.documentElement.lang=l==="en"?"en":"vi"; $("langOv").style.display="none";
+  document.querySelectorAll("#langSw button").forEach(b=>b.classList.toggle("on",b.dataset.l===l)); trAll();
+}
+document.querySelectorAll("[data-setlang]").forEach(b=>b.onclick=()=>setLang(b.dataset.setlang));
+document.querySelectorAll("#langSw button").forEach(b=>b.onclick=()=>setLang(b.dataset.l));
+if(LANG) setLang(LANG); else $("langOv").style.display="flex";
 </script>
 </body>
 </html>
