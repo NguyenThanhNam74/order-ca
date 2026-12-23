@@ -92,6 +92,9 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 .chips button.none{border-color:#bbb;color:#555}
 .chips button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .chips button.on::before{content:"✓ "}
+/* v13: GPU/PCA – nút công suất chỉ để HIỂN THỊ (mờ), chọn bằng cáp/ống bên dưới; chọn xong công suất sáng lên */
+.chips.ro button:not(.none){pointer-events:none;opacity:.38;border-style:dashed}
+.chips.ro button.on:not(.none){opacity:1;border-style:solid;box-shadow:0 0 0 2px rgba(11,58,110,.18)}
 .tbsel{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
 .tbsel .tbl{font-size:13px;color:#555;margin-right:2px}
 .tbsel button{padding:7px 12px;border:1.5px dashed #6a8fc8;background:#f4f8ff;color:#0b3a6e;border-radius:10px;font-size:14px;font-weight:600;font-family:inherit}
@@ -195,7 +198,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 
   <div class="card">
     <h2><span class="step">3</span> Dịch vụ <span class="req">*</span></h2>
-    <div class="hint">Chọn loại cho từng dịch vụ (chọn “Không” nếu không sử dụng).</div>
+    <div class="hint">Điện, Khí: chọn số cáp / ống tại vị trí, công suất tự hiện. Nước: chọn loại. Chọn “Không” nếu không sử dụng.</div>
     <div id="svcBox"></div>
     <label>Ghi chú</label><textarea id="ghiChu" rows="2"></textarea>
   </div>
@@ -301,9 +304,10 @@ const tbOut=k=>tbGroups(k).map(g=>g.u.ong?`${g.u.ma} (${g.n} ${dauCap(k)})`:g.u.
 const codesFor=(k,u,n)=>u.ong?[...Array(n)].map((_,i)=>u.ma+"#"+(i+1)):[u.ma];
 function renderTb(k){
   const box=$("tbs_"+k); if(!box) return; const units=tbUnits(k);
-  if(!$("cau").value||!units.length){ box.innerHTML=""; return; }
+  if(!$("cau").value){ box.innerHTML=`<span class="tbl">👆 Chọn vị trí đỗ trước, rồi chọn cáp/ống tại đây.</span>`; return; }
+  if(!units.length){ box.innerHTML=""; return; }
   const need=chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length, mix=tbLoai(k)==="MIX", sp=units.find(u=>u.ong);
-  box.innerHTML=`<span class="tbl">Thiết bị tại vị trí:</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma);
+  box.innerHTML=`<span class="tbl">${sp?"Chọn "+dauCap(k)+" cần dùng":"Chọn thiết bị cần dùng"} (công suất tự hiện ở trên):</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma);
     return (u.ong?[1,2]:[0]).map(h=>{ const c=h?u.ma+"#"+h:u.ma, on=tbSel[k].includes(c);
       return `<button type="button" class="${on?"on":""} ${dn?"dis":""}" data-c="${c}" ${dn?"disabled":""}>${u.ma.replace(" ","")}${h?" · "+dauCap(k)+" "+h+" · "+u.capOng:" · "+u.cap}</button>`; }).join(""); }).join("")
     +(sp?`<span class="need" style="color:#555">Mỗi nhánh ${sp.ma.replace(/\d.*/,"").trim()} có 2 ${dauCap(k)} ${sp.capOng}: chọn 1 ${dauCap(k)} = ${sp.capOng}, chọn 2 ${dauCap(k)} = ${sp.cap}.</span>`:"")
@@ -312,6 +316,7 @@ function renderTb(k){
   box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
     const c=b.dataset.c; tbSel[k]=tbSel[k].includes(c)?tbSel[k].filter(x=>x!==c):tbSel[k].concat(c);
     const L=tbLoai(k);
+    if(!tbSel[k].length&&chosen(k)){ tbFromChip=true; $("seg_"+k).querySelector("button.none").click(); tbFromChip=false; }   // bỏ hết cáp/ống → Không dùng
     if(L&&L!=="MIX"&&chosen(k)!==L){ const btn=[...$("seg_"+k).querySelectorAll("button")].find(x=>x.dataset.v===L); if(btn){ tbFromChip=true; btn.click(); tbFromChip=false; } }
     renderTb(k);
   });
@@ -348,7 +353,7 @@ $("ngay").value = today(); $("staffDate").value = today(); $("fNgay").value = to
 $("svcBox").innerHTML = SVC.map(s=>`
   <div class="sv2" id="svc_${s.k}">
     <div class="sv2-head"><b>${s.ic} ${s.ten}</b>
-      <div class="chips" id="seg_${s.k}"><button type="button" class="none on" data-v="">Không</button>${s.loai.map(l=>`<button type="button" data-v="${l}">${l}</button>`).join("")}</div></div>
+      <div class="chips ${s.k!=="nuoc"?"ro":""}" id="seg_${s.k}"><button type="button" class="none on" data-v="">Không</button>${s.loai.map(l=>`<button type="button" data-v="${l}">${l}</button>`).join("")}</div></div>
     <div class="svdown" id="down_${s.k}"></div><div class="svwarn" id="warn_${s.k}"></div>
     ${s.k!=="nuoc"?`<div class="tbsel" id="tbs_${s.k}"></div>`:""}
     <div class="sv2-body">
@@ -799,6 +804,7 @@ if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !(matchMedia("(display-mode:
 </div></div>
 <script>
 /* ===== v8: SONG NGỮ VIỆT / ENGLISH cho phần người gửi phiếu (giá trị gửi máy chủ giữ nguyên tiếng Việt) ===== */
+try{ ["dien","khi"].forEach(renderTb); }catch(e){}   // hướng dẫn chọn cáp/ống ngay khi mở app
 const LKEY="lang_v1"; let LANG=(()=>{ try{ return localStorage.getItem(LKEY)||""; }catch(e){ return ""; } })();
 const EN={
 "PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ":"GROUND SUPPORT SERVICE REQUEST",
@@ -815,9 +821,13 @@ const EN={
 "Chuyến bay":"Flight","Vùng làm việc":"Work area","Loại chuyến":"Flight type","Chuyến bay đi":"Departure","Chuyến bay đến":"Arrival","Ngày bay":"Flight date",
 "Vị trí đỗ (T2)":"Parking stand (T2)","Route":"Route","Loại tàu":"Aircraft type","Đăng ký tàu":"Registration","Mã hãng":"Airline code","Vị trí đỗ":"Stand",
 "✏️ Không có trong danh sách – nhập tay":"✏️ Not in the list – enter manually","Số hiệu CB":"Flight No.","Dịch vụ":"Services",
-"Chọn loại cho từng dịch vụ (chọn “Không” nếu không sử dụng).":"Select the type for each service (choose “None” if not needed).",
+"Điện, Khí: chọn số cáp / ống tại vị trí, công suất tự hiện. Nước: chọn loại. Chọn “Không” nếu không sử dụng.":"Power, PCA: pick the cables / hoses at the stand – the rating fills in by itself. Water: pick the type. Choose “None” if not needed.",
 "⚡ Điện - GPU":"⚡ Power - GPU","💧 Nước sạch - PWS":"💧 Potable water - PWS","🌬 Khí - PCA":"🌬 Pre-conditioned air - PCA","Không":"None",
-"Thiết bị tại vị trí:":"Units at this stand:","Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).":"Select the unit(s) to use (you may select both A + B).",
+"Thiết bị tại vị trí:":"Units at this stand:",
+"👆 Chọn vị trí đỗ trước, rồi chọn cáp/ống tại đây.":"👆 Select the parking stand first, then pick cables/hoses here.",
+"Chọn cáp cần dùng (công suất tự hiện ở trên):":"Pick the cables you need (power rating shows above):",
+"Chọn ống cần dùng (công suất tự hiện ở trên):":"Pick the hoses you need (capacity shows above):",
+"Chọn thiết bị cần dùng (công suất tự hiện ở trên):":"Pick the unit(s) you need (rating shows above):","Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).":"Select the unit(s) to use (you may select both A + B).",
 "Thời gian mở cấp điện":"Power ON time","Thời gian đóng cấp điện":"Power OFF time","Thời gian mở cấp khí":"PCA ON time","Thời gian đóng cấp khí":"PCA OFF time",
 "Giờ đóng cấp điện phải lớn hơn giờ mở cấp điện!":"Power OFF time must be later than ON time!","Giờ đóng cấp khí phải lớn hơn giờ mở cấp khí!":"PCA OFF time must be later than ON time!",
 "Lượng nước cấp":"Water quantity","lít":"litres","Ghi chú":"Remarks",
