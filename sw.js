@@ -1,5 +1,5 @@
 // Service worker: lưu giao diện để mở được cả khi sóng yếu
-const CACHE = "order-ca-v10";
+const CACHE = "order-ca-v12";
 const FILES = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

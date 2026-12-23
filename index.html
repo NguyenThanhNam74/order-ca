@@ -277,38 +277,56 @@ const API_URL = "https://script.google.com/macros/s/AKfycbx1CzX5TCdYl4sH_pbToA-m
 const APP_KEY = "CA4-NIA";    // trùng APP_KEY trong Script Properties
 const CAU_T2 = [2,3,4,5,6,7,8,12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30,31,32,33];  // 27 vị trí T2 (không có 29)
 const SVC = [
-  {k:"dien", ic:"⚡", ten:"Điện - GPU",     tg:"điện", loai:["90KVA","180KVA"]},
+  {k:"dien", ic:"⚡", ten:"Điện - GPU",     tg:"điện", loai:["90KVA","180KVA","360KVA"]},
   {k:"nuoc", ic:"💧", ten:"Nước sạch - PWS", tg:"nước", loai:["Under 200 seats","Above 200 seats"], luong:true, noTime:true},
   {k:"khi",  ic:"🌬", ten:"Khí - PCA",       tg:"khí",  loai:["45T","90T"]}
 ];
 const DV_NUOC = ["%","lít","gallon"];
 /* Danh mục GPU / PCA cố định theo vị trí (khớp TB_DANH_MUC trên máy chủ) */
-const TBC=(()=>{ const g={},k={}; const add=(o,l,cap,list)=>list.forEach(x=>{ const m=x.match(/^(\d+)([AB]?)$/),c=+m[1]; (o[c]=o[c]||[]).push({ma:l+" "+String(c).padStart(2,"0")+m[2],cap}); });
-  add(g,"GPU","180KVA",["14A","14B","15B","16B","19B","20B","21B","22B","25B","26B","27B"]);
+const TBC=(()=>{ const g={},k={}; const add=(o,l,cap,list,capOng)=>list.forEach(x=>{ const m=x.match(/^(\d+)([AB]?)$/),c=+m[1]; (o[c]=o[c]||[]).push(Object.assign({ma:l+" "+String(c).padStart(2,"0")+m[2],cap},capOng?{ong:2,capOng}:{})); });
+  add(g,"GPU","180KVA",["14A","14B","15B","16B","19B","20B","21B","22B","25B","26B","27B"],"90KVA");                       // mỗi nhánh 2 cáp 90KVA
   add(g,"GPU","90KVA",["17A","17B","18A","18B","23A","23B","24A","24B"]);
-  add(k,"PCA","90T",["12B","14A","14B","15B","16B","19B","20B","21B","22B","25B","26B","27B","28B"]);
-  add(k,"PCA","45T",["02","03","04","05","06","07","08","17A","17B","18A","18B","23A","23B","24A","24B","30","31","32","33"]);
+  add(k,"PCA","90T",["12B","14A","14B","28B","15B","16B","17A","17B","18A","18B","19B","20B","21B","22B","23A","23B","24A","24B","25B","26B","27B"],"45T"); // mỗi nhánh 2 ống 45T
+  add(k,"PCA","45T",["02","03","04","05","06","07","08","30","31","32","33"]);
   return {dien:g,khi:k}; })();
-let tbSel={dien:[],khi:[]}, tbDown={dien:[],khi:[]}, tbPending=null;
+/* Chọn 1 cáp/ống → loại 90KVA/45T; chọn cả 2 → ghi theo tổng 180KVA/90T */
+const capsOf=u=>u.ong?[u.capOng,u.cap]:[u.cap], capFor=(u,n)=>u.ong?(n>=2?u.cap:u.capOng):u.cap, dauCap=k=>k==="dien"?"cáp":"ống";
+let tbSel={dien:[],khi:[]}, tbDown={dien:[],khi:[]}, tbFromChip=false;
+const CMB={dien:{14:{cap:"360KVA",ma:["GPU 14A","GPU 14B"]}}}, comboOf=k=>(CMB[k]||{})[+$("cau").value]||null;
 const tbUnits=k=>TBC[k]?(TBC[k][+$("cau").value]||[]):[];
-const tbAvail=(k,cap)=>tbUnits(k).filter(u=>!tbDown[k].includes(u.ma)&&(!cap||u.cap===cap));
+const tbAvail=(k,cap)=>tbUnits(k).filter(u=>!tbDown[k].includes(u.ma)&&(!cap||capsOf(u).includes(cap)));
+const tbGroups=k=>{ const o={}; tbSel[k].forEach(c=>{ const ma=c.split("#")[0]; o[ma]=(o[ma]||0)+1; }); return Object.keys(o).map(ma=>({u:tbUnits(k).find(x=>x.ma===ma),n:o[ma]})).filter(g=>g.u); };
+const tbLoai=k=>{ const cb=comboOf(k), gs=tbGroups(k); if(cb&&gs.length===cb.ma.length&&gs.every(g=>cb.ma.includes(g.u.ma)&&g.n===2)) return cb.cap; const s=[...new Set(gs.map(g=>capFor(g.u,g.n)))]; return s.length===1?s[0]:(s.length?"MIX":""); };
+const tbOut=k=>tbGroups(k).map(g=>g.u.ong?`${g.u.ma} (${g.n} ${dauCap(k)})`:g.u.ma).join(", ");
+const codesFor=(k,u,n)=>u.ong?[...Array(n)].map((_,i)=>u.ma+"#"+(i+1)):[u.ma];
 function renderTb(k){
   const box=$("tbs_"+k); if(!box) return; const units=tbUnits(k);
   if(!$("cau").value||!units.length){ box.innerHTML=""; return; }
-  const need=chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length;
-  box.innerHTML=`<span class="tbl">Thiết bị tại vị trí:</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma), on=tbSel[k].includes(u.ma);
-    return `<button type="button" class="${on?"on":""} ${dn?"dis":""}" data-ma="${u.ma}" data-cap="${u.cap}" ${dn?"disabled":""}>${u.ma.replace(" ","")} · ${u.cap}</button>`; }).join("")
-    +(need?`<span class="need">Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).</span>`:"");
+  const need=chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length, mix=tbLoai(k)==="MIX", sp=units.find(u=>u.ong);
+  box.innerHTML=`<span class="tbl">Thiết bị tại vị trí:</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma);
+    return (u.ong?[1,2]:[0]).map(h=>{ const c=h?u.ma+"#"+h:u.ma, on=tbSel[k].includes(c);
+      return `<button type="button" class="${on?"on":""} ${dn?"dis":""}" data-c="${c}" ${dn?"disabled":""}>${u.ma.replace(" ","")}${h?" · "+dauCap(k)+" "+h+" · "+u.capOng:" · "+u.cap}</button>`; }).join(""); }).join("")
+    +(sp?`<span class="need" style="color:#555">Mỗi nhánh ${sp.ma.replace(/\d.*/,"").trim()} có 2 ${dauCap(k)} ${sp.capOng}: chọn 1 ${dauCap(k)} = ${sp.capOng}, chọn 2 ${dauCap(k)} = ${sp.cap}.</span>`:"")
+    +(comboOf(k)?`<span class="need" style="color:#555">Chọn đủ 4 cáp (${comboOf(k).ma.map(m=>m.replace(" ","")).join(" + ")}) = ${comboOf(k).cap}.</span>`:"")
+    +(mix?`<span class="need">Các nhánh phải chọn cùng số ${dauCap(k)}.</span>`:need?`<span class="need">Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).</span>`:"");
   box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
-    const ma=b.dataset.ma; tbSel[k]=tbSel[k].includes(ma)?tbSel[k].filter(x=>x!==ma):tbSel[k].concat(ma);
-    if(tbSel[k].length && chosen(k)!==b.dataset.cap){ const btn=[...$("seg_"+k).querySelectorAll("button")].find(x=>x.dataset.v===b.dataset.cap); if(btn) btn.click(); }
+    const c=b.dataset.c; tbSel[k]=tbSel[k].includes(c)?tbSel[k].filter(x=>x!==c):tbSel[k].concat(c);
+    const L=tbLoai(k);
+    if(L&&L!=="MIX"&&chosen(k)!==L){ const btn=[...$("seg_"+k).querySelectorAll("button")].find(x=>x.dataset.v===L); if(btn){ tbFromChip=true; btn.click(); tbFromChip=false; } }
     renderTb(k);
   });
 }
 function tbAfterSeg(k,v){
-  if(!TBC[k]) return;
+  if(!TBC[k]||tbFromChip) return renderTb(k);
+  const cb=comboOf(k);
   if(!v) tbSel[k]=[];
-  else { tbSel[k]=tbSel[k].filter(ma=>tbAvail(k,v).some(u=>u.ma===ma)); const a=tbAvail(k,v); if(a.length===1) tbSel[k]=[a[0].ma]; }
+  else if(cb&&v===cb.cap) tbSel[k]=[].concat(...cb.ma.map(m=>tbUnits(k).find(u=>u.ma===m)).filter(u=>u&&!tbDown[k].includes(u.ma)).map(u=>codesFor(k,u,2)));
+  else {
+    let gs=tbGroups(k).map(g=>g.u).filter(u=>capsOf(u).includes(v)&&!tbDown[k].includes(u.ma));
+    if(!gs.length){ const a=tbAvail(k,v); if(a.length===1) gs=a; }
+    tbSel[k]=[].concat(...gs.map(u=>codesFor(k,u,u.ong?(v===u.cap?2:1):1)));
+    if(cb&&tbLoai(k)===cb.cap){ const u=tbUnits(k).find(x=>x.ma===cb.ma[0]); tbSel[k]=codesFor(k,u,2); }   // rời 360KVA → giữ 1 nhánh 14A
+  }
   renderTb(k);
 }
 /* =============================================== */
@@ -379,10 +397,11 @@ function showDown(st){
     $("seg_"+s.k).querySelectorAll("button:not(.none)").forEach(b=>{
       const na=!lock&&Array.isArray(t.cap)&&t.cap.length>0&&t.cap.indexOf(b.dataset.v)<0;
       b.classList.toggle("na",na); b.title=na?"Vị trí "+vt+" không có thiết bị "+b.dataset.v:"";
+      if(b.dataset.v==="360KVA") b.style.display=Array.isArray(t.cap)&&t.cap.includes("360KVA")?"":"none";   // chỉ hiện ở vị trí 14
       if(na&&b.classList.contains("on")) $("seg_"+s.k).querySelector("button.none").click();
     });
     if(lock) $("seg_"+s.k).querySelector("button.none").click();
-    if(TBC[s.k]){ tbDown[s.k]=(t.down||[]).map(x=>x.ma); tbSel[s.k]=tbSel[s.k].filter(m=>!tbDown[s.k].includes(m)); renderTb(s.k); }
+    if(TBC[s.k]){ tbDown[s.k]=(t.down||[]).map(x=>x.ma); tbSel[s.k]=tbSel[s.k].filter(c=>!tbDown[s.k].includes(c.split("#")[0])); renderTb(s.k); }
   });
 }
 async function loadFlights(){
@@ -505,8 +524,12 @@ function validate(){
   }
   if(!$("ngay").value||!$("cau").value) return "Chọn ngày bay và vị trí đỗ.";
   if(!selFl||!selFl.cb) return "Chọn chuyến bay trong danh sách (hoặc nhập tay).";
-  for(const k of ["dien","khi"]) if(chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length)
-    return "Chọn thiết bị "+(k==="dien"?"GPU":"PCA")+" cần cấp ("+tbAvail(k,chosen(k)).map(u=>u.ma.replace(" ","")).join(" / ")+").";
+  for(const k of ["dien","khi"]) if(chosen(k)){
+    if(tbLoai(k)==="MIX") return "Các nhánh "+(k==="dien"?"GPU":"PCA")+" phải chọn cùng số "+dauCap(k)+".";
+    if(tbSel[k].length&&tbLoai(k)!==chosen(k)) return "Thiết bị "+(k==="dien"?"GPU":"PCA")+" đã chọn là loại "+tbLoai(k)+", không khớp "+chosen(k)+".";
+    if(tbAvail(k,chosen(k)).length>1&&!tbSel[k].length)
+      return "Chọn thiết bị "+(k==="dien"?"GPU":"PCA")+" cần cấp ("+tbAvail(k,chosen(k)).map(u=>u.ma.replace(" ","")).join(" / ")+").";
+  }
   if(!SVC.some(s=>chosen(s.k))) return "Chọn ít nhất 01 dịch vụ (Điện / Nước / Khí).";
   for(const s of SVC) if(chosen(s.k)){
     if($("svc_"+s.k).classList.contains("locked")) return $("down_"+s.k).textContent.replace("⛔ ","");
@@ -522,7 +545,7 @@ function validate(){
 
 function collect(){
   const v=id=>$(id).value.trim(), sv=k=>chosen(k)?Object.assign({loai:chosen(k),tu:$("tu_"+k)?v("tu_"+k):"",den:$("den_"+k)?v("den_"+k):""},
-    k==="nuoc"?{luong:+v("luong_nuoc"),dvLuong:v("dvl_nuoc")}:{tb:tbSel[k].join(", ")}):null, f=selFl||{};
+    k==="nuoc"?{luong:+v("luong_nuoc"),dvLuong:v("dvl_nuoc")}:{tb:tbOut(k)}):null, f=selFl||{};
   return { key:APP_KEY, action:"submit", ver:"v8", clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
     soThe:v("soThe").toUpperCase(), hoTen:v("hoTen"), donVi:v("donVi"), hanThe:v("hanThe"), nguon, vaiTro:v("vaiTro"), sdt:v("sdt"),
     ngay:v("ngay"), cau:v("cau"), loaiChuyen:v("loaiChuyen"), cb:f.cb, route:f.route||"", soDK:f.soDK||"", loaiTB:f.loaiTB||"", hang:f.hang||"", nguonCB:f.nguonCB||"Nhập tay",
@@ -552,7 +575,7 @@ async function startEditO(o,byCard){
     (b||seg.querySelector("button.none")).click();
     if(x&&!s.noTime){ $("tu_"+s.k).value=toDT(x.tu); $("den_"+s.k).value=toDT(x.den); checkTime(s.k); }
     if(x&&s.luong){ $("luong_"+s.k).value=x.luong||""; $("dvl_"+s.k).value=x.dvLuong||"%"; }
-    if(x&&x.tb&&TBC[s.k]){ tbSel[s.k]=String(x.tb).split(/\s*,\s*/).filter(m=>tbAvail(s.k,x.loai).some(u=>u.ma===m)); renderTb(s.k); }
+    if(x&&x.tb&&TBC[s.k]){ tbSel[s.k]=[].concat(...String(x.tb).split(/\s*,\s*/).map(t=>{ const m=t.match(/^(.*?)\s*\((\d)\s*(?:ống|cáp)\)$/), ma=(m?m[1]:t).trim(), u=tbAvail(s.k).find(y=>y.ma===ma); return u?codesFor(s.k,u,u.ong?(m?+m[2]:(x.loai===u.cap?2:1)):1):[]; })); renderTb(s.k); }
   });
   $("ghiChu").value=o.ghiChu||""; $("camKet").checked=false;
   toast("Đã nạp phiếu "+o.id+" – chỉnh sửa rồi bấm GỬI PHIẾU YÊU CẦU.","#1e5fb3");
@@ -597,6 +620,7 @@ function renderCard(o, mode){
       `<button class="btn btn-sm btn-ghost" title="Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">⛔</button>`; }
   const notes=[];
   if(o.thayThe) notes.push(["","✏️ Thay thế cho "+o.thayThe]);
+  if(o.doiVT) notes.push(["warn",/^Ngoài cầu/.test(o.doiVT)?"🔀 ACDM chuyển chuyến ra vị trí "+o.doiVT.replace(/^Ngoài cầu /,"")+" (không có cầu) – Đội Cầu sẽ liên hệ":"🔀 ACDM đổi vị trí: "+o.doiVT]);
   if(mode!=="mine"&&mode!=="found"&&(o.nv||o.pc)&&o.trangThai!=="Chờ tiếp nhận") notes.push(["","🧑‍✈️ Tiếp nhận: "+(o.nv||"—")+(o.pc?" · 👷 Phân công: "+o.pc:"")]);
   if(o.lyDo) notes.push([o.trangThai==="Báo ảo"?"red":"","📝 "+o.lyDo]);
   if(o.chenhLech) notes.push([o.chenhLech==="Khớp"?"":"red",(o.chenhLech==="Khớp"?"✔ Thực tế khớp phiếu":"⚠️ Thực tế: "+o.chenhLech)]);
@@ -836,11 +860,20 @@ const EN={
 const TGEN={"điện":"power","khí":"PCA","nước":"water"};
 const ENP=[
  [/^Cầu (\d+)$/,"Stand $1"],
+ [/^(\S+) · (cáp|ống) (\d) · (\S+)$/,(m,a,b,n,c)=>a+" · "+(b==="cáp"?"cable":"hose")+" "+n+" · "+c],
+ [/^Mỗi nhánh (\S+) có 2 (cáp|ống) (\S+): chọn 1 (?:cáp|ống) = (\S+), chọn 2 (?:cáp|ống) = (\S+)\.$/,(m,a,b,c,d,e)=>{const w=b==="cáp"?"cable":"hose";return "Each "+a+" branch has 2 "+w+"s of "+c+": 1 "+w+" = "+d+", 2 "+w+"s = "+e+".";}],
+ [/^Chọn đủ 4 cáp \((.+)\) = (\S+)\.$/,"Select all 4 cables ($1) = $2."],
+ [/^Các nhánh (GPU|PCA) phải chọn cùng số (cáp|ống)\.$/,(m,a,b)=>"All "+a+" branches must use the same number of "+(b==="cáp"?"cables":"hoses")+"."],
+ [/^Các nhánh phải chọn cùng số (cáp|ống)\.$/,(m,b)=>"All branches must use the same number of "+(b==="cáp"?"cables":"hoses")+"."],
+ [/^Thiết bị (GPU|PCA) đã chọn là loại (\S+), không khớp (\S+)\.$/,"The selected $1 units give $2, which does not match $3."],
+ [/^(.*\((?:\d) (?:cáp|ống)\).*)$/,(m,a)=>a.replace(/\((\d) cáp\)/g,(x,n)=>"("+n+" cable"+(n>1?"s":"")+")").replace(/\((\d) ống\)/g,(x,n)=>"("+n+" hose"+(n>1?"s":"")+")")],
  [/^(\S+) (ĐẾN|ĐI|Điện|Nước|Khí)$/,(m,ic,w)=>ic+" "+EN[w]],
  [/^Số hiệu chuyến bay (đi|đến)(?: \((\d+)\))?$/,(m,a,n)=>(a==="đến"?"Arrival":"Departure")+" flights"+(n?" ("+n+")":"")],
  [/^tại vị trí (\d+) dừng hoạt động\.$/,"at stand $1 is out of service."],
  [/^Không có phiếu đang hiệu lực \(Chờ tiếp nhận \/ Đã tiếp nhận\) của chuyến (.+)\.$/,"No active requests (Pending / Accepted) for flight $1."],
- [/^✏️ Thay thế cho (.+)$/,"✏️ Replaces $1"],[/^⚠️ Thực tế: (.+)$/,"⚠️ Actual: $1"],
+ [/^✏️ Thay thế cho (.+)$/,"✏️ Replaces $1"],
+ [/^🔀 ACDM đổi vị trí: (.+)$/,(m,x)=>"🔀 Stand changed by A-CDM: "+x.replace(/ lúc /g," at ")],
+ [/^🔀 ACDM chuyển chuyến ra vị trí (.+) lúc (.+) \(không có cầu\) – Đội Cầu sẽ liên hệ$/,"🔀 A-CDM moved the flight to stand $1 at $2 (no boarding bridge) – the bridge team will contact you"],[/^⚠️ Thực tế: (.+)$/,"⚠️ Actual: $1"],
  [/^⏳ (\d+) phiếu chưa gửi được – đang chờ mạng\.$/,"⏳ $1 request(s) not sent yet – waiting for network."],
  [/^(\S+) – cần QUÉT THẺ HAN người sửa ở mục 1$/,"$1 – SCAN the HAN card of the person editing in section 1"],
  [/^Không đọc được thẻ \((.*)\)\. Chụp lại hoặc bấm “Sửa”\.$/,"Could not read the card ($1). Retake the photo or tap “Edit”."],
