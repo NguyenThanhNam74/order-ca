@@ -175,7 +175,7 @@ function handle_(d) {
   try { ensureV5_(); } catch (e) { console.error(e); }
   if (d.action === 'pushFlights') return pushFlights_(d);          // máy cầu nối trong mạng Cảng đẩy lịch bay ACDM lên
   if (d.key !== P_('APP_KEY')) return { ok: false, error: 'Sai mã ứng dụng' };
-  const staff = ['list', 'confirm', 'get', 'staffCheck'].indexOf(d.action) >= 0;
+  const staff = ['list', 'confirm', 'get', 'staffCheck', 'uqList'].indexOf(d.action) >= 0;
   if (staff && String(d.k || '') !== staffKey_())
     return { ok: false, error: 'NO_STAFF', msg: 'Máy này chưa mở chức năng tiếp nhận. Bấm link tiếp nhận trong tin BOT (nhóm CA4 / Trực Đội) một lần.' };
   if (d.action === 'staffCheck') return { ok: true };
@@ -188,7 +188,15 @@ function handle_(d) {
                          normCb_(r[C['CB đi']] || r[C['CB đến']]) === normCb_(d.cb) && ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0, 20, true);
     case 'get':     return Object.assign(listOrders_(r => r[0] === d.orderId, 1), { nvList: nvList_(), dangTruc: dangTrucAnToan_() }, d.canh ? { canh: canhPhieu_(d.orderId) } : {});
     case 'list':    return Object.assign(listOrders_(r => fmtD_(r[C['Ngày phục vụ']]) === d.date, 200), { nvList: nvList_(), dangTruc: dangTrucAnToan_() });
-    case 'confirm': return confirm_(d.orderId, d.nv, d.status, d.thucTe, d.lyDo, d.phanCong);
+    case 'uqList':  return { ok: true, ds: dsUyQuyen_().filter(x => x.conHieuLuc && x.coPin).map(x => x.ten) };
+    case 'confirm': {
+      if (UQ_TT.indexOf(d.status) >= 0) {                             // v20: Hủy phiếu / Từ chối / Báo ảo – chỉ Trực Đội, người được ủy quyền (PIN)
+        const a = xacThucUQ_(d); if (!a.ok) return a;
+        const kq = confirm_(d.orderId, a.ten, d.status, d.thucTe, d.lyDo, d.phanCong);
+        return Object.assign(kq, a.tok ? { uqTok: a.tok, uqTen: a.ten } : {});
+      }
+      return confirm_(d.orderId, d.nv, d.status, d.thucTe, d.lyDo, d.phanCong);
+    }
     case 'flights': return flights_(d.ngay, d.cau, d.loai);
     default:        return submit_(d);
   }
@@ -1946,4 +1954,94 @@ function canhPhieu_(id) {
     const r = v.find(x => x[0] === id); if (!r) return [];
     return kiemTraPhieu_(r, ctxKT_(v.filter(x => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(x[C['Trạng thái']]) >= 0)));
   } catch (e) { console.error(e); return []; }
+}
+
+
+/* ======================= 11. PHÂN QUYỀN HỦY PHIẾU / BÁO ẢO BẰNG PIN (v20 – 24/12/2026) ======================= */
+/**
+ * Chỉ Trực Đội / người được ủy quyền mới ghi "Không thực hiện" (Hủy phiếu, Từ chối) hoặc "Báo ảo".
+ * Danh sách ở sheet DS_UY_QUYEN (cùng file Sheet phiếu): Họ tên | PIN mới | PIN (mã hóa) | Chức danh | Hiệu lực từ | Hiệu lực đến | Ghi chú.
+ *  - Đặt / đổi PIN: gõ 6 chữ số vào cột "PIN mới" → máy chủ tự mã hóa sang cột "PIN (mã hóa)" và xóa số đã gõ (hoặc chạy capNhatPIN).
+ *  - Thu hồi quyền: xóa dòng, hoặc ghi "Hiệu lực đến" là ngày đã qua.
+ * Sai PIN 5 lần → khóa tên đó 15 phút. Xác thực đúng → máy nhớ 6 giờ (mã phiên), không phải gõ lại PIN.
+ */
+const UQ_TT = ['Không thực hiện', 'Báo ảo'];
+const SHEET_UQ = 'DS_UY_QUYEN', UQ_H = ['Họ tên', 'PIN mới', 'PIN (mã hóa)', 'Chức danh', 'Hiệu lực từ', 'Hiệu lực đến', 'Ghi chú'];
+const UQ_SAI_TOI_DA = 5, UQ_KHOA_GIAY = 15 * 60, UQ_PHIEN_GIAY = 6 * 3600;
+
+function sheetUQ_() {
+  const ss = getSheet_().getParent();
+  let sh = ss.getSheetByName(SHEET_UQ);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_UQ);
+    sh.getRange(1, 1, 1, UQ_H.length).setValues([UQ_H]).setFontWeight('bold').setBackground('#0b3a6e').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 1, 1, 7).setValues([['(VD) Nguyễn Văn A', '', '', 'Trực Đội', '', '', 'Gõ 6 số vào cột PIN mới – hệ thống tự mã hóa']]);
+    khoaSheetUQ_(sh);
+  }
+  return sh;
+}
+/** Chỉ admin (chủ sở hữu file – anh Thanh Nam) được sửa DS_UY_QUYEN: gỡ mọi người sửa khác, tắt quyền sửa theo tên miền.
+ *  Máy chủ chạy dưới tài khoản chủ sở hữu nên vẫn tự mã hóa PIN được. Trong app không có chức năng đổi PIN. */
+function khoaSheetUQ_(sh) {
+  try {
+    const pr = sh.protect().setDescription('DS_UY_QUYEN – chỉ admin phần mềm được sửa (đặt/đổi PIN, thêm/bớt người được ủy quyền)');
+    const toi = Session.getEffectiveUser();
+    pr.addEditor(toi); pr.removeEditors(pr.getEditors().filter(u => u.getEmail() !== toi.getEmail()));
+    if (pr.canDomainEdit()) pr.setDomainEdit(false);
+    return true;
+  } catch (e) { console.error('Khóa sheet ' + SHEET_UQ + ': ' + e); return false; }
+}
+function taoDsUyQuyen() {
+  const sh = sheetUQ_(), khoa = khoaSheetUQ_(sh); capNhatPIN();
+  console.log('Đã có sheet ' + SHEET_UQ + (khoa ? ' (đã khóa: chỉ ' + Session.getEffectiveUser().getEmail() + ' được sửa)' : ' – CHƯA khóa được, xem log') +
+    '. Nhập Họ tên + PIN mới (6 số) cho từng người được quyền.');
+}
+const uqSalt_ = () => { let s = P_('UQ_SALT'); if (!s) { s = Utilities.getUuid(); PropertiesService.getScriptProperties().setProperty('UQ_SALT', s); } return s; };
+const bamPin_ = pin => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, uqSalt_() + '|' + String(pin).trim()));
+const tenChuan_ = x => String(x || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Mã hóa các PIN mới gõ tay, xóa số gõ tay khỏi sheet */
+function capNhatPIN() {
+  const sh = sheetUQ_(), last = sh.getLastRow(); if (last < 2) return 0;
+  const v = sh.getRange(2, 1, last - 1, UQ_H.length).getValues(); let n = 0;
+  v.forEach((r, i) => {
+    const pin = String(r[1]).trim(); if (!pin) return;
+    if (!/^\d{6}$/.test(pin)) { sh.getRange(i + 2, 7).setValue('⚠️ PIN phải đúng 6 chữ số – gõ lại vào cột PIN mới'); sh.getRange(i + 2, 2).clearContent(); return; }
+    sh.getRange(i + 2, 3).setValue(bamPin_(pin)); sh.getRange(i + 2, 2).clearContent(); n++;
+  });
+  return n;
+}
+function dsUyQuyen_() {
+  capNhatPIN();
+  const sh = sheetUQ_(), last = sh.getLastRow(); if (last < 2) return [];
+  const homNay = parseD_(fmtD_(new Date())).getTime();
+  return sh.getRange(2, 1, last - 1, UQ_H.length).getValues().filter(r => String(r[0]).trim() && !/^\(VD\)/.test(r[0])).map(r => {
+    const tu = r[4] ? parseD_(r[4] instanceof Date ? r[4] : String(r[4])).getTime() : 0, den = r[5] ? parseD_(r[5] instanceof Date ? r[5] : String(r[5])).getTime() : Infinity;
+    return { ten: String(r[0]).trim(), hash: String(r[2]), chucDanh: String(r[3]), coPin: !!String(r[2]).trim(), conHieuLuc: homNay >= tu && homNay <= den };
+  });
+}
+/** d.uqTok (mã phiên) hoặc d.uqTen + d.uqPin → { ok, ten, tok? } */
+function xacThucUQ_(d) {
+  const cache = CacheService.getScriptCache();
+  if (d.uqTok) {
+    const ten = cache.get('uqTok_' + d.uqTok);
+    if (ten && dsUyQuyen_().some(x => tenChuan_(x.ten) === tenChuan_(ten) && x.conHieuLuc && x.coPin)) return { ok: true, ten: ten };
+    if (!d.uqPin) return { ok: false, error: 'UQ', msg: 'Phiên xác thực đã hết hạn – nhập lại PIN.' };
+  }
+  const ten = String(d.uqTen || '').trim(), kKhoa = 'uqSai_' + tenChuan_(ten);
+  if (!ten || !d.uqPin) return { ok: false, error: 'UQ', msg: 'Hủy phiếu / Báo ảo chỉ dành cho Trực Đội hoặc người được ủy quyền – chọn tên và nhập PIN.' };
+  const sai = +(cache.get(kKhoa) || 0);
+  if (sai >= UQ_SAI_TOI_DA) return { ok: false, error: 'UQ_KHOA', msg: 'Sai PIN quá ' + UQ_SAI_TOI_DA + ' lần – tên "' + ten + '" bị khóa 15 phút.' };
+  const nguoi = dsUyQuyen_().find(x => tenChuan_(x.ten) === tenChuan_(ten));
+  if (!nguoi || !nguoi.conHieuLuc || !nguoi.coPin || nguoi.hash !== bamPin_(d.uqPin)) {
+    cache.put(kKhoa, String(sai + 1), UQ_KHOA_GIAY);
+    console.warn('Xác thực hủy phiếu sai: ' + ten + ' (lần ' + (sai + 1) + ')');
+    return { ok: false, error: 'UQ', msg: !nguoi ? '"' + ten + '" không có trong danh sách được ủy quyền.' : !nguoi.conHieuLuc ? 'Quyền của "' + ten + '" đã hết hiệu lực.' :
+      'PIN không đúng (còn ' + (UQ_SAI_TOI_DA - sai - 1) + ' lần thử).' };
+  }
+  cache.remove(kKhoa);
+  const tok = Utilities.getUuid().replace(/-/g, '');
+  cache.put('uqTok_' + tok, nguoi.ten, UQ_PHIEN_GIAY);
+  return { ok: true, ten: nguoi.ten, tok: tok };
 }

@@ -242,7 +242,8 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   </div>
   <div id="staffArea" style="display:none">
     <div class="card" style="padding:10px 12px;margin-bottom:10px"><label>👷 Họ tên người tiếp nhận / thực hiện (lưu trên máy này)</label>
-      <input id="nvName" placeholder="Họ và tên" onchange="ls(PKEY,Object.assign(ls(PKEY)||{},{nv:this.value.trim(),nvT:Date.now()}))"></div>
+      <input id="nvName" placeholder="Họ và tên" onchange="ls(PKEY,Object.assign(ls(PKEY)||{},{nv:this.value.trim(),nvT:Date.now()}))">
+      <div id="uqInfo" class="hint" style="margin-top:6px"></div></div>
     <div class="row" style="align-items:center;margin-bottom:10px">
       <input id="staffDate" type="date"><button class="btn btn-sm btn-ghost" style="flex:none" onclick="loadStaff()">↻</button>
       <select id="staffFilter" style="flex:1"><option value="">Tất cả</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Hủy</option></select>
@@ -270,6 +271,15 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <div class="hint">Đã điền sẵn theo phiếu – sửa lại nếu thực tế khác (đổi loại, giờ mở/đóng, lượng nước, cấp thêm hoặc không cấp). Chênh lệch sẽ được báo nhóm CA4 và dùng đối khớp ERP.</div>
   <div class="row" style="margin-top:12px"><button class="btn btn-ghost" onclick="$('ttModal').style.display='none'">Đóng</button>
     <button class="btn btn-main" style="background:#2e7d32" onclick="saveThucTe()">Lưu hoàn thành</button></div>
+</div></div>
+<div class="modal" id="uqModal"><div class="box" style="text-align:left">
+  <div style="text-align:center;font-size:36px">🔐</div>
+  <b style="display:block;text-align:center">Xác thực quyền Hủy phiếu / Báo ảo</b>
+  <div class="hint" style="text-align:center;margin-bottom:10px">Chỉ Trực Đội hoặc người được ủy quyền. Xác thực xong, máy nhớ 6 giờ.</div>
+  <label>Họ tên người được ủy quyền</label><select id="uqTen" style="margin-bottom:8px"></select>
+  <label>Mã PIN (6 số)</label><input id="uqPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="letter-spacing:6px;font-size:20px">
+  <div id="uqErr" style="color:#c62828;font-size:13.5px;margin-top:6px;min-height:18px"></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-ghost" id="uqNo" style="flex:1">Bỏ qua</button><button class="btn btn-main" id="uqOk" style="flex:2;background:#c62828">Xác nhận</button></div>
 </div></div>
 <div class="modal" id="okModal"><div class="box">
   <div style="font-size:44px">✅</div><b>Đã gửi phiếu yêu cầu – Chờ tiếp nhận</b>
@@ -712,15 +722,15 @@ async function openTn(){
   $("tnCard").innerHTML=os.map(o=>renderCard(o,"view")+(o._canh.length?`<div class="hint" style="color:#c62828">${o._canh.map(x=>"⚠️ "+x).join("<br>")}</div>`:"")
     +(mo.includes(o)?"":`<div class="hint">Phiếu ${o.id} đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}.</div>`)).join("");
   const can=mo.length>0;
-  $("tnBtn").style.display=can?"flex":"none"; $("tdWrap").style.display=can?"block":"none";
+  $("tnBtn").style.display=can?"flex":"none"; $("tdWrap").style.display=can&&!tc?"block":"none";
   $("pcWrap").style.display=can&&!tc?"block":"none"; $("lyWrap").style.display=can&&tc?"block":"none";
   $("tnBtn").textContent=tc?"❌ TỪ CHỐI – HỦY PHIẾU":(mo.length>1?"✅ TIẾP NHẬN "+mo.length+" PHIẾU":"✅ TIẾP NHẬN YÊU CẦU");
   $("tnBtn").style.background=tc?"#c62828":"";
   if(tc) $("tcLy").value=(os[0]._canh.length?os[0]._canh.join("; ")+". ":"")+"Đề nghị hãng kiểm tra và gửi lại phiếu đúng.";
   $("tnBtn").onclick=async()=>{
-    const td=$("tdName").value.trim(); if(!td){ toast("Chọn tên Trực Đội.","#c62828"); return $("tdName").focus(); }
+    const td=$("tdName").value.trim(); if(!td&&!tc){ toast("Chọn tên Trực Đội.","#c62828"); return $("tdName").focus(); }
     const ly=$("tcLy").value.trim(); if(tc&&!ly){ toast("Cần ghi lý do từ chối.","#c62828"); return $("tcLy").focus(); }
-    if(tc&&!confirm("Từ chối và HỦY phiếu "+mo.map(o=>o.id).join(", ")+"?\nBOT sẽ báo nhóm hãng lý do để hãng gửi lại phiếu đúng.")) return;
+    if(tc&&!confirm("Từ chối và HỦY phiếu "+mo.map(o=>o.id).join(", ")+"?\nBOT sẽ báo nhóm hãng lý do để hãng gửi lại phiếu đúng.\n(Cần Trực Đội / người được ủy quyền xác thực PIN)")) return;
     let ok=0;
     for(const o of mo){ const x=await setStatus(o.id,tc?"Không thực hiện":"Đã tiếp nhận",tc?{nv:td,lyDo:"Từ chối: "+ly}:{nv:td,phanCong:$("pcName").value.trim()}); if(x&&x.ok) ok++; }
     if(ok){ toast((tc?"Đã từ chối ":"Đã tiếp nhận ")+ok+"/"+mo.length+" phiếu","#2e7d32"); $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; tcId=""; }
@@ -759,10 +769,42 @@ function buildPick(){
 }
 function setNvDs(ds){ if(ds&&ds.length) $("nvDs").innerHTML=ds.map(n=>`<option value="${n}">`).join(""); }
 function tiepNhan(id){ tnId=id; openTn(); }
-function drawStaff(){ const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
+function drawStaff(){ uqInfo(); const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
   $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có phiếu.</div>'; }
 $("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
+/* v20: Hủy phiếu / Từ chối / Báo ảo cần Trực Đội hoặc người được ủy quyền xác thực PIN (máy nhớ 6 giờ) */
+const UQKEY="uqTok_v1", UQ_TT=["Không thực hiện","Báo ảo"];
+const uqPhien=()=>{ const t=ls(UQKEY); return t&&t.tok&&Date.now()-t.t<6*3600e3?t:null; };
+function uqInfo(){ const t=uqPhien(), el=$("uqInfo"); if(!el) return;
+  el.innerHTML=t?`🔐 Đang có quyền Hủy phiếu / Báo ảo: <b>${t.ten}</b> (đến ${new Date(t.t+6*3600e3).toTimeString().slice(0,5)}) · <a href="#" onclick="ls(UQKEY,null);uqInfo();return false">Thoát quyền</a>`:""; }
+function uqHoi(msg){
+  return new Promise(async res=>{
+    const r=await api({action:"uqList",k:stKey()}).catch(()=>({ok:false}));
+    const ds=(r&&r.ds)||[]; if(!ds.length){ toast("Chưa có danh sách người được ủy quyền (sheet DS_UY_QUYEN).","#c62828"); return res(null); }
+    const cu=$("uqTen").value||(ls(UQKEY)||{}).ten||"";
+    $("uqTen").innerHTML=ds.map(x=>`<option>${x}</option>`).join(""); if(ds.includes(cu)) $("uqTen").value=cu; $("uqPin").value=""; $("uqErr").textContent=msg||"";
+    $("uqModal").style.display="flex"; setTimeout(()=>$("uqPin").focus(),100);
+    const xong=v=>{ $("uqModal").style.display="none"; res(v); };
+    $("uqNo").onclick=()=>xong(null);
+    $("uqOk").onclick=()=>{ const p=$("uqPin").value.trim(); if(!/^\d{6}$/.test(p)){ $("uqErr").textContent="PIN gồm đúng 6 chữ số."; return; } xong({uqTen:$("uqTen").value,uqPin:p}); };
+  });
+}
+async function setStatusUQ(id,st,extra){
+  const t=uqPhien(); let auth=t?{uqTok:t.tok}:null, msg="";
+  for(let lan=0;lan<6;lan++){
+    if(!auth){ auth=await uqHoi(msg); if(!auth) return {ok:false}; }
+    const r=await api(Object.assign({action:"confirm",k:stKey(),orderId:id,status:st},extra||{},auth));
+    if(r.error==="NO_STAFF"){ staffOut(r.msg); return r; }
+    if(r.error==="UQ_KHOA"){ ls(UQKEY,null); uqInfo(); toast(r.msg,"#c62828"); return r; }
+    if(r.error==="UQ"){ ls(UQKEY,null); uqInfo(); auth=null; msg=r.msg; continue; }
+    if(r.uqTok){ ls(UQKEY,{tok:r.uqTok,ten:r.uqTen,t:Date.now()}); uqInfo(); }
+    r.ok?toast(id+" → "+st+(r.uqTen?" ("+r.uqTen+")":""),"#2e7d32"):toast(r.error,"#c62828"); loadStaff();
+    return r;
+  }
+  return {ok:false};
+}
 async function setStatus(id,st,extra){
+  if(ONLINE&&UQ_TT.includes(st)) return setStatusUQ(id,st,extra);
   if(!ONLINE){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.id===id?Object.assign(o,{trangThai:st,nv:$("nvName").value},extra&&extra.lyDo?{lyDo:extra.lyDo}:{}):o)); staffItems=ls(DKEY); return drawStaff(); }
   if(ONLINE&&!(extra&&extra.nv)&&needName()) return {ok:false};
   const r=await api(Object.assign({action:"confirm",k:stKey(),orderId:id,nv:$("nvName").value,status:st},extra||{}));
