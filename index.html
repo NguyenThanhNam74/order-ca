@@ -289,8 +289,8 @@ const DV_NUOC = ["%","lít","gallon"];
 const TBC=(()=>{ const g={},k={}; const add=(o,l,cap,list,capOng)=>list.forEach(x=>{ const m=x.match(/^(\d+)([AB]?)$/),c=+m[1]; (o[c]=o[c]||[]).push(Object.assign({ma:l+" "+String(c).padStart(2,"0")+m[2],cap},capOng?{ong:2,capOng}:{})); });
   add(g,"GPU","180KVA",["14A","14B","15B","16B","19B","20B","21B","22B","25B","26B","27B"],"90KVA");                       // mỗi nhánh 2 cáp 90KVA
   add(g,"GPU","90KVA",["17A","17B","18A","18B","23A","23B","24A","24B"]);
-  add(k,"PCA","90T",["12B","14A","14B","28B","15B","16B","17A","17B","18A","18B","19B","20B","21B","22B","23A","23B","24A","24B","25B","26B","27B"],"45T"); // mỗi nhánh 2 ống 45T
-  add(k,"PCA","45T",["02","03","04","05","06","07","08","30","31","32","33"]);
+  add(k,"PCA","90T",["12B","14A","14B","28B","15B","16B","19B","20B","21B","22B","25B","26B","27B"],"45T"); // mỗi nhánh 2 ống 45T
+  add(k,"PCA","45T",["02","03","04","05","06","07","08","17A","17B","18A","18B","23A","23B","24A","24B","30","31","32","33"]);   // 17/18/23/24: 1 ống 45T
   return {dien:g,khi:k}; })();
 /* Chọn 1 cáp/ống → loại 90KVA/45T; chọn cả 2 → ghi theo tổng 180KVA/90T */
 const capsOf=u=>u.ong?[u.capOng,u.cap]:[u.cap], capFor=(u,n)=>u.ong?(n>=2?u.cap:u.capOng):u.cap, dauCap=k=>k==="dien"?"cáp":"ống";
