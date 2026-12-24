@@ -229,7 +229,9 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
     <div class="hint">Máy này chưa mở chức năng tiếp nhận. NV Đội CA bấm <b>link tiếp nhận trong tin BOT</b> (nhóm CA4 / Trực Đội) một lần là máy tự mở – không cần mã PIN.</div>
   </div>
   <div id="tnBox" style="display:none" class="card">
-    <h2>📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
+    <h2 id="tnTitle">📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
+    <div id="lyWrap" style="display:none"><label>Lý do từ chối (BOT gửi nhóm hãng) <span style="color:#c62828">*</span></label>
+    <textarea id="tcLy" rows="3" style="margin-bottom:10px"></textarea></div>
     <div id="tdWrap"><label>Trực Đội tiếp nhận <span style="color:#c62828">*</span> (chọn đúng tên người đang trực)</label>
     <select id="tdSel" onchange="pickSel(this,'tdName')" style="margin-bottom:6px"></select>
     <input id="tdName" list="nvDs" placeholder="Gõ tên Trực Đội" style="margin-bottom:10px;display:none"></div>
@@ -626,7 +628,7 @@ function renderCard(o, mode){
   if(mode==="staff" && open){
     acts=(s===0?`<button class="btn btn-sm btn-main" onclick="tiepNhan('${o.id}')">✅ Tiếp nhận yêu cầu</button>`:"")+
       `<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="doneOrder('${o.id}')">🏁 Hoàn thành</button>`+
-      `<button class="btn btn-sm btn-ghost" title="Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">⛔</button>`; }
+      `<button class="btn btn-sm" style="background:#c62828;color:#fff;border-color:#c62828;font-weight:800" title="Hủy phiếu do: Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">HỦY PHIẾU</button>`; }
   const notes=[];
   if(o.thayThe) notes.push(["","✏️ Thay thế cho "+o.thayThe]);
   if(o.doiVT) notes.push(["warn",/^Ngoài cầu/.test(o.doiVT)?"🔀 ACDM chuyển chuyến ra vị trí "+o.doiVT.replace(/^Ngoài cầu /,"")+" (không có cầu) – Đội Cầu sẽ liên hệ":"🔀 ACDM đổi vị trí: "+o.doiVT]);
@@ -692,24 +694,42 @@ function openStaffTab(){
 function staffOut(msg){ localStorage.removeItem(STKEY); showStaffNav(false); $("pinBox").style.display="block"; $("staffArea").style.display="none"; $("tnBox").style.display="none"; if(msg) toast(msg,"#c62828"); }
 function needName(){ if($("nvName").value.trim()) return false; toast("Nhập họ tên người tiếp nhận / thực hiện trước.","#c62828"); $("nvName").focus(); return true; }
 async function staffLogin(){ await loadStaff(true); openTn(); }
-/* Mở phiếu từ link trong tin BOT Zalo: ...#tn=CA261219-001 */
-let tnId=(location.hash.match(/tn=([\w-]+)/)||[])[1]||"";
+/* Mở phiếu từ link trong tin BOT Zalo: #tn=CA…-001 (1 phiếu) · #tn=ID1,ID2,… (tiếp nhận cả lô) · #tc=ID (từ chối) */
+let tnId=(location.hash.match(/tn=([\w,-]+)/)||[])[1]||"", tcId=(location.hash.match(/tc=([\w-]+)/)||[])[1]||"";
 async function openTn(){
-  if(!tnId||!ONLINE||!stKey()) return;
-  const r=await api({action:"get",k:stKey(),orderId:tnId}).catch(()=>({ok:false}));
-  if(r.error==="NO_STAFF") return staffOut(r.msg);
-  if(!r.ok||!r.items||!r.items.length){ toast("Không mở được phiếu "+tnId,"#c62828"); return; }
-  const o=r.items[0]; setNvDs(r.nvList); dangTruc=r.dangTruc||[]; buildPick(); $("tnBox").style.display="block"; $("tnCard").innerHTML=renderCard(o,"view");
-  const can=o.trangThai==="Chờ tiếp nhận";
-  $("tnBtn").style.display=can?"flex":"none"; $("pcWrap").style.display=can?"block":"none"; $("tdWrap").style.display=can?"block":"none";
-  if(!can) $("tnCard").insertAdjacentHTML("beforeend",`<div class="hint">Phiếu đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}.</div>`);
-  $("tnBtn").onclick=async()=>{ const td=$("tdName").value.trim(); if(!td){ toast("Chọn tên Trực Đội tiếp nhận.","#c62828"); return $("tdName").focus(); }
-    const x=await setStatus(o.id,"Đã tiếp nhận",{nv:td,phanCong:$("pcName").value.trim()}); if(x&&x.ok){ $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; } };
+  const ids=(tcId||tnId).split(",").filter(Boolean), tc=!!tcId;
+  if(!ids.length||!ONLINE||!stKey()) return;
+  const os=[]; let meta=null;
+  for(const id of ids){
+    const r=await api({action:"get",k:stKey(),orderId:id,canh:tc}).catch(()=>({ok:false}));
+    if(r.error==="NO_STAFF") return staffOut(r.msg);
+    if(r.ok&&r.items&&r.items.length){ os.push(Object.assign(r.items[0],{_canh:r.canh||[]})); meta=r; }
+  }
+  if(!os.length){ toast("Không mở được phiếu "+ids.join(", "),"#c62828"); return; }
+  setNvDs(meta.nvList); dangTruc=meta.dangTruc||[]; buildPick(); $("tnBox").style.display="block";
+  const mo=os.filter(o=>o.trangThai==="Chờ tiếp nhận"||(tc&&o.trangThai==="Đã tiếp nhận"));
+  $("tnTitle").textContent=tc?"❌ Từ chối phiếu yêu cầu":(ids.length>1?"📥 Tiếp nhận "+mo.length+" phiếu yêu cầu":"📥 Phiếu yêu cầu cần tiếp nhận");
+  $("tnCard").innerHTML=os.map(o=>renderCard(o,"view")+(o._canh.length?`<div class="hint" style="color:#c62828">${o._canh.map(x=>"⚠️ "+x).join("<br>")}</div>`:"")
+    +(mo.includes(o)?"":`<div class="hint">Phiếu ${o.id} đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}.</div>`)).join("");
+  const can=mo.length>0;
+  $("tnBtn").style.display=can?"flex":"none"; $("tdWrap").style.display=can?"block":"none";
+  $("pcWrap").style.display=can&&!tc?"block":"none"; $("lyWrap").style.display=can&&tc?"block":"none";
+  $("tnBtn").textContent=tc?"❌ TỪ CHỐI – HỦY PHIẾU":(mo.length>1?"✅ TIẾP NHẬN "+mo.length+" PHIẾU":"✅ TIẾP NHẬN YÊU CẦU");
+  $("tnBtn").style.background=tc?"#c62828":"";
+  if(tc) $("tcLy").value=(os[0]._canh.length?os[0]._canh.join("; ")+". ":"")+"Đề nghị hãng kiểm tra và gửi lại phiếu đúng.";
+  $("tnBtn").onclick=async()=>{
+    const td=$("tdName").value.trim(); if(!td){ toast("Chọn tên Trực Đội.","#c62828"); return $("tdName").focus(); }
+    const ly=$("tcLy").value.trim(); if(tc&&!ly){ toast("Cần ghi lý do từ chối.","#c62828"); return $("tcLy").focus(); }
+    if(tc&&!confirm("Từ chối và HỦY phiếu "+mo.map(o=>o.id).join(", ")+"?\nBOT sẽ báo nhóm hãng lý do để hãng gửi lại phiếu đúng.")) return;
+    let ok=0;
+    for(const o of mo){ const x=await setStatus(o.id,tc?"Không thực hiện":"Đã tiếp nhận",tc?{nv:td,lyDo:"Từ chối: "+ly}:{nv:td,phanCong:$("pcName").value.trim()}); if(x&&x.ok) ok++; }
+    if(ok){ toast((tc?"Đã từ chối ":"Đã tiếp nhận ")+ok+"/"+mo.length+" phiếu","#2e7d32"); $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; tcId=""; }
+  };
   window.scrollTo(0,0);
 }
 (function(){
   showStaffNav(!!stKey());
-  if(tnId){ openStaffTab(); if(stKey()) openTn(); }
+  if(tnId||tcId){ openStaffTab(); if(stKey()) openTn(); }
 })();
 async function loadStaff(first){
   const box=$("staffList");
@@ -751,7 +771,7 @@ async function setStatus(id,st,extra){
   return r;
 }
 function closeOrder(id){
-  const c=prompt("Đóng phiếu "+id+":\n 1 = Không thực hiện (tàu đổi vị trí, hãng không dùng, thiết bị hỏng...)\n 2 = BÁO ẢO (không có tàu / người yêu cầu không có thật / thông tin sai)\nNhập 1 hoặc 2:","1");
+  const c=prompt("Hủy phiếu "+id+" do:\n 1 = Không thực hiện (tàu đổi vị trí, hãng không dùng, thiết bị hỏng...)\n 2 = BÁO ẢO (không có tàu / người yêu cầu không có thật / thông tin sai)\nNhập 1 hoặc 2:","1");
   if(c===null) return; const st=c.trim()==="2"?"Báo ảo":"Không thực hiện";
   const lyDo=prompt("Lý do "+st.toLowerCase()+" (bắt buộc):",""); if(!lyDo||!lyDo.trim()) return toast("Cần ghi lý do.","#c62828");
   if(st==="Báo ảo"&&!confirm("Xác nhận BÁO ẢO phiếu "+id+"? Thẻ báo ảo từ 2 lần/30 ngày sẽ bị BOT cảnh báo vào nhóm hãng và nhóm CA4.")) return;
@@ -786,7 +806,7 @@ async function saveThucTe(){
     if(den<=tu) return toast("Giờ đóng phải sau giờ mở ("+s.ten+")","#c62828");
     tt[s.k]={loai,tu,den};
   }
-  if(!SVC.some(s=>tt[s.k])&&!confirm("Không cấp dịch vụ nào? Nên dùng nút ⛔ Không thực hiện.")) return;
+  if(!SVC.some(s=>tt[s.k])&&!confirm("Không cấp dịch vụ nào? Nên dùng nút HỦY PHIẾU (Không thực hiện).")) return;
   $("ttModal").style.display="none";
   await setStatus(ttId,"Hoàn thành",{thucTe:tt});
 }
@@ -949,7 +969,7 @@ document.querySelectorAll("#langSw button").forEach(b=>b.onclick=()=>setLang(b.d
 /* v16: lần nào mở app cũng hiện trang bìa chọn ngôn ngữ (ngôn ngữ lần trước được đánh dấu ✓).
    Riêng link tiếp nhận phiếu từ BOT (#tn=…) cho NV Đội CA: vào thẳng, không hỏi. */
 if(LANG) setLang(LANG);
-const tuLinkTiepNhan = typeof tnId!=="undefined" && !!tnId;
+const tuLinkTiepNhan = typeof tnId!=="undefined" && (!!tnId || !!tcId);
 if(!LANG || !tuLinkTiepNhan){
   document.querySelectorAll("[data-setlang]").forEach(b=>b.classList.toggle("last",b.dataset.setlang===LANG));
   $("langOv").style.display="flex";

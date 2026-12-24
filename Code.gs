@@ -58,7 +58,7 @@ const FL_HEADERS = ['Ngày bay (dd/MM/yyyy)', 'Loại (Đi/Đến)', 'Số hiệ
 const C = {}; HEADERS.forEach((h, i) => C[h] = i);          // tên cột → chỉ số
 const TRANG_THAI = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành', 'Hủy', 'Không thực hiện', 'Báo ảo'];
 const CAU_T2 = [2, 3, 4, 5, 6, 7, 8, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33];   // 27 vị trí, không có 29
-const LOAI = { dien: ['90KVA', '180KVA', '360KVA'], nuoc: ['Under 200 seats', 'Above 200 seats'], khi: ['45T', '90T'] };
+const LOAI = { dien: ['90KVA', '180KVA', '360KVA'], nuoc: ['Under 200 seats', 'Above 200 seats'], khi: ['45T', '90T', '180T'] };
 const DV_NUOC = ['%', 'lít', 'gallon'];
 
 /**
@@ -73,7 +73,7 @@ const TB_DANH_MUC = (() => {
     (o[c] = o[c] || []).push({ ma: loai + ' ' + String(c).padStart(2, '0') + m[2], cap: cap });
   });
   add(g, 'GPU', '90KVA', ['24A', '24B', '23A', '23B', '18A', '18B', '17A', '17B']);
-  add(k, 'PCA', '45T', ['33', '32', '31', '30', '08', '07', '06', '05', '04', '03', '02']);
+  add(k, 'PCA', '45T', ['33', '32', '31', '30', '24A', '24B', '23A', '23B', '18A', '18B', '17A', '17B', '08', '07', '06', '05', '04', '03', '02']);   // 24/12/2026: 17/18/23/24 chỉ 1 ống 45T
   // v10 (22/12/2026): nhánh có 2 đầu cấp – GPU 14A/14B mỗi nhánh 2 cáp 90KVA; PCA 17A/B, 18A/B, 23A/B, 24A/B mỗi nhánh 2 ống 45T.
   // Chọn 1 cáp/ống → ghi loại 90KVA/45T; chọn cả 2 → ghi theo tổng 180KVA/90T (khớp ERP).
   const add2 = (o, loai, cap, capOng, list) => list.forEach(x => {
@@ -81,8 +81,7 @@ const TB_DANH_MUC = (() => {
     (o[c] = o[c] || []).push({ ma: loai + ' ' + String(c).padStart(2, '0') + m[2], cap: cap, ong: 2, capOng: capOng });
   });
   add2(g, 'GPU', '180KVA', '90KVA', ['14A', '14B', '15B', '16B', '19B', '20B', '21B', '22B', '25B', '26B', '27B']);   // 23/12/2026: thêm 15–27
-  add2(k, 'PCA', '90T', '45T', ['24A', '24B', '23A', '23B', '18A', '18B', '17A', '17B',
-                                '15B', '16B', '19B', '20B', '21B', '22B', '25B', '26B', '27B',                    // 23/12/2026: thêm 15–27
+  add2(k, 'PCA', '90T', '45T', ['15B', '16B', '19B', '20B', '21B', '22B', '25B', '26B', '27B',                    // 23/12/2026: thêm 15–27
                                 '12B', '14A', '14B', '28B']);                                                       // 23/12/2026: thêm 12, 14, 28
   const w = {};
   add(w, 'PWS', null, ['02', '03', '04', '05', '06', '07', '08', '12', '14', '15', '16', '17A', '17B', '18A', '18B', '19', '20', '21', '22',
@@ -92,9 +91,10 @@ const TB_DANH_MUC = (() => {
 const TEN_TB = { dien: 'GPU', khi: 'PCA', nuoc: 'PWS' };
 /* Thiết bị có 2 đầu cấp (cáp/ống): công suất theo số đầu cấp chọn */
 const capsOf_ = u => u.ong ? [u.capOng, u.cap] : [u.cap];
-/* Gói gộp: vị trí 14 – GPU 14A (2 cáp) + GPU 14B (2 cáp) = 360KVA */
-const COMBO = { dien: { 14: { cap: '360KVA', ma: ['GPU 14A', 'GPU 14B'] } } };
-const combo_ = (k, cau) => (COMBO[k] || {})[+cau] || null;
+/* v17 (24/12/2026): công suất = CỘNG TỔNG số đầu cấp đã chọn (mỗi cáp GPU 90KVA, mỗi ống PCA 45T); chỉ cho 1, 2 hoặc 4 đầu */
+const DAU_CAP_ = { dien: { 1: '90KVA', 2: '180KVA', 4: '360KVA' }, khi: { 1: '45T', 2: '90T', 4: '180T' } };
+const headsOf_ = (k, loai) => +(Object.keys(DAU_CAP_[k] || {}).find(h => DAU_CAP_[k][h] === loai) || 0);
+const soDau_ = u => u.ong || 1;
 const capFor_ = (u, n) => u.ong ? (n >= 2 ? u.cap : u.capOng) : u.cap;
 const dauCap_ = k => k === 'dien' ? 'cáp' : 'ống';
 const tbStr_ = (k, u, n) => u.ma + (u.ong ? ' (' + n + ' ' + dauCap_(k) + ')' : '');
@@ -186,7 +186,7 @@ function handle_(d) {
     case 'cancel':  return d.orderId ? cancelByCard_(d) : cancel_(d.clientId, d.lyDo);
     case 'findFlight': return listOrders_(r => fmtD_(r[C['Ngày phục vụ']]) === d.ngay &&
                          normCb_(r[C['CB đi']] || r[C['CB đến']]) === normCb_(d.cb) && ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0, 20, true);
-    case 'get':     return Object.assign(listOrders_(r => r[0] === d.orderId, 1), { nvList: nvList_(), dangTruc: dangTrucAnToan_() });
+    case 'get':     return Object.assign(listOrders_(r => r[0] === d.orderId, 1), { nvList: nvList_(), dangTruc: dangTrucAnToan_() }, d.canh ? { canh: canhPhieu_(d.orderId) } : {});
     case 'list':    return Object.assign(listOrders_(r => fmtD_(r[C['Ngày phục vụ']]) === d.date, 200), { nvList: nvList_(), dangTruc: dangTrucAnToan_() });
     case 'confirm': return confirm_(d.orderId, d.nv, d.status, d.thucTe, d.lyDo, d.phanCong);
     case 'flights': return flights_(d.ngay, d.cau, d.loai);
@@ -562,33 +562,37 @@ function validate_(d) {
     const st = standStatus_(d.cau);
     for (const k of ['dien', 'khi', 'nuoc']) if (d[k]) {
       if (st[k].lock) return st[k].msg;
-      if (st[k].cap && st[k].cap.length && st[k].cap.indexOf(d[k].loai) < 0)
-        return 'Vị trí ' + String(d.cau).padStart(2, '0') + ' chỉ cấp được ' + st[k].cap.join(', ') + ' cho dịch vụ ' + TEN_TB[k];
-      if (k !== 'nuoc') {                                          // v8: thiết bị cụ thể phải thuộc vị trí, đúng công suất, đang hoạt động
-        const units = (TB_DANH_MUC[k][+d.cau] || []), chon = String(d[k].tb || '').split(/\s*,\s*/).filter(String);
-        const cbo = combo_(k, d.cau);
-        if (cbo && d[k].loai === cbo.cap) {                         // 360KVA tại 14: bắt buộc đủ 4 cáp của 14A + 14B
-          const ok = !chon.length || (chon.length === cbo.ma.length && cbo.ma.every(m => chon.some(x => { const t = tachTB_(x); return t.ma.replace(/\s/g, '') === m.replace(/\s/g, '') && (!t.n || t.n === 2); })));
-          if (!ok) return cbo.cap + ' tại vị trí ' + String(d.cau).padStart(2, '0') + ' phải gồm ' + cbo.ma.map(m => m + ' (2 cáp)').join(' + ');
-          d[k].tb = cbo.ma.map(m => m + ' (2 cáp)').join(', ');
-          continue;
-        }
-        const chuan = [];
+      const vt = String(d.cau).padStart(2, '0');
+      if (k === 'nuoc') {
+        if (st[k].cap && st[k].cap.length && st[k].cap.indexOf(d[k].loai) < 0) return 'Vị trí ' + vt + ' chỉ cấp được ' + st[k].cap.join(', ') + ' cho dịch vụ ' + TEN_TB[k];
+        continue;
+      }
+      // v17: GPU/PCA – công suất = cộng tổng số đầu cấp (cáp/ống) đã chọn
+      const units = (TB_DANH_MUC[k][+d.cau] || []), chon = String(d[k].tb || '').split(/\s*,\s*/).filter(String);
+      const can = headsOf_(k, d[k].loai);
+      if (chon.length) {
+        let H = 0; const chuan = [];
         for (const x of chon) {
           const t = tachTB_(x), ma = t.ma;
           const u = units.find(y => y.ma.replace(/\s/g, '') === ma.replace(/\s/g, ''));
-          if (!u) return ma + ' không có tại vị trí ' + String(d.cau).padStart(2, '0');
-          const n = u.ong ? (t.n || (d[k].loai === u.cap ? 2 : 1)) : 1;
-          if (u.ong && (n < 1 || n > u.ong)) return ma + ' chỉ có ' + u.ong + ' ' + dauCap_(k);
-          if (capFor_(u, n) !== d[k].loai) return ma + (u.ong ? ' (' + n + ' ' + dauCap_(k) + ')' : '') + ' là loại ' + capFor_(u, n) + ', không phải ' + d[k].loai;
+          if (!u) return ma + ' không có tại vị trí ' + vt;
+          const n = u.ong ? (t.n || Math.min(u.ong, Math.max(1, Math.round((can || 1) / chon.length)))) : 1;
+          if (n < 1 || n > soDau_(u)) return ma + ' chỉ có ' + soDau_(u) + ' ' + dauCap_(k);
           if (st[k].down.some(y => y.ma === u.ma)) return ma + ' đang dừng hoạt động – chọn thiết bị khác';
-          chuan.push(tbStr_(k, u, n));
+          H += n; chuan.push(tbStr_(k, u, n));
         }
-        if (chon.length) d[k].tb = chuan.join(', ');
-        if (!chon.length && st[k].conLai.length > 1 && d.ver === 'v8')   // app cũ (chưa có nút chọn thiết bị) vẫn gửi được
-          return 'Chọn thiết bị ' + TEN_TB[k] + ' cần cấp (' + st[k].conLai.join(' / ') + ')';
-        if (!chon.length && st[k].conLai.length === 1) { const u = units.find(y => y.ma === st[k].conLai[0]); d[k].tb = u.ong ? tbStr_(k, u, d[k].loai === u.cap ? 2 : 1) : u.ma; }
+        if (!DAU_CAP_[k][H]) return 'Chỉ chọn 1, 2 hoặc 4 ' + dauCap_(k) + ' ' + TEN_TB[k] + ' (đang chọn ' + H + ')';
+        d[k].loai = DAU_CAP_[k][H]; d[k].tb = chuan.join(', ');
+      } else {
+        if (!can) return 'Loại ' + d[k].loai + ' không hợp lệ cho ' + TEN_TB[k];
+        const avail = units.filter(u => st[k].conLai.indexOf(u.ma) >= 0), tong = avail.reduce((a, u) => a + soDau_(u), 0);
+        if (d.ver === 'v8' && can < tong && avail.length > 1)
+          return 'Chọn ' + dauCap_(k) + ' ' + TEN_TB[k] + ' cần cấp (' + avail.map(u => u.ma).join(' / ') + ')';
+        let con = can; const chuan = [];
+        avail.forEach(u => { if (con <= 0) return; const n = Math.min(soDau_(u), con); con -= n; chuan.push(tbStr_(k, u, n)); });
+        if (con <= 0) d[k].tb = chuan.join(', ');
       }
+      if (st[k].cap && st[k].cap.indexOf(d[k].loai) < 0) return 'Vị trí ' + vt + ' chỉ cấp được ' + st[k].cap.join(', ') + ' cho dịch vụ ' + TEN_TB[k];
     }
   } catch (e) { console.error(e); }
   if (d.nuoc) {
@@ -1259,9 +1263,7 @@ function standStatus_(cau) {
       const units = dm[cau] || [];
       const conLai = units.filter(u => !d.some(x => x.ma === u.ma || units.length === 1));
       st.conLai = conLai.map(u => u.ma);
-      st.cap = svc === 'nuoc' ? null : Array.from(new Set([].concat.apply([], conLai.map(capsOf_))));
-      const cb = combo_(svc, cau);
-      if (cb && cb.ma.every(m => st.conLai.indexOf(m) >= 0)) st.cap.push(cb.cap);
+      st.cap = svc === 'nuoc' ? null : (n => [1, 2, 4].filter(h => h <= n).map(h => DAU_CAP_[svc][h]))(conLai.reduce((a, u) => a + soDau_(u), 0));
       if (!units.length) { st.lock = true; st.msg = 'Vị trí ' + vt + ' không có ' + TEN_TB[svc] + ' cố định, hãng gọi xe của PVMĐ.'; }
       else if (!conLai.length) { st.lock = true; st.msg = d.map(x => x.ma.replace(' ', '')).join(', ') + ' hỏng, hãng gọi xe của PVMĐ.'; }
       else if (d.length) { st.msg = d.map(x => x.ma.replace(' ', '')).join(', ') + ' hỏng, cấp bằng ' + st.conLai.map(x => x.replace(' ', '')).join(', ') + '.'; }
@@ -1399,8 +1401,11 @@ function doiKhopERP() {
       } else {
         coERP = true;
         // 360KVA (vị trí 14 = GPU 14A + 14B, mỗi nhánh 180KVA): ERP ghi 1 dòng 360KVA hoặc 2 dòng 180KVA đều khớp
-        const dongY = norm(oL) === '360kva' ? ['360kva', '180kva'] : [norm(oL)];
-        const oMax = norm(oL) === '360kva' && list.some(e => norm(e.loai) === '180kva') ? oP * 2 : oP;
+        // v17: phiếu ghi theo tổng (VD 180KVA = GPU 17A + 17B); ERP có thể ghi từng nhánh/đầu cấp (2 dòng 90KVA) → vẫn khớp
+        const kDV = k === 'dien' || k === 'khi' ? k : '', HP = kDV ? headsOf_(kDV, oL) : 0;
+        const hE = e => kDV ? headsOf_(kDV, String(e.loai).toUpperCase().replace(/\s/g, '')) : 0;
+        const dongY = HP ? Object.keys(DAU_CAP_[kDV]).filter(h => +h <= HP).map(h => norm(DAU_CAP_[kDV][h])) : [norm(oL)];
+        const oMax = HP ? oP * Math.max(1, ...list.map(e => hE(e) ? HP / hE(e) : 1)) : oP;
         const khacLoai = list.filter(e => dongY.indexOf(norm(e.loai)) < 0);
         if (khacLoai.length) { kq = 'Khác loại'; ct = 'Phiếu ' + oL + ' ≠ ERP ' + khacLoai.map(e => e.loai).join(', '); }
         else if (k !== 'nuoc' && oP && eP > oMax + tol) { kq = 'Vượt phiếu'; ct = 'ERP ' + eP + "' > phiếu " + oMax + "' (+" + (eP - oMax) + "') – cần hãng xác nhận phần vượt"; }
@@ -1655,15 +1660,17 @@ function remapTB_(k, loaiCu, tbCu, cauMoi) {
   const st = standStatus_(cauMoi)[k];
   if (k === 'nuoc') return { loai: loaiCu, tb: '', note: st.lock ? st.msg : '' };
   if (st.lock) return { loai: loaiCu, tb: '', note: st.msg };
-  const units = (TB_DANH_MUC[k][+cauMoi] || []).filter(u => st.conLai.indexOf(u.ma) >= 0);
   const cu = String(tbCu || '').split(/\s*,\s*/).filter(String).map(tachTB_);
-  const n = Math.max(1, cu.length), nhanh = cu.map(t => (t.ma.match(/[AB]$/) || [''])[0]).filter(String);
-  let loai = loaiCu, note = '', chon = units.filter(u => capsOf_(u).indexOf(loai) >= 0);
-  if (!chon.length) { loai = units[0].cap; chon = units.filter(u => capsOf_(u).indexOf(loai) >= 0); note = 'đổi công suất ' + loaiCu + ' → ' + loai + ' (vị trí mới không có ' + loaiCu + ')'; }
+  const nhanh = cu.map(t => (t.ma.match(/[AB]$/) || [''])[0]).filter(String);
+  const nh = u => nhanh.indexOf((u.ma.match(/[AB]$/) || [''])[0]) >= 0 ? 1 : 0;           // giữ nhánh A/B như phiếu gốc
+  const avail = (TB_DANH_MUC[k][+cauMoi] || []).filter(u => st.conLai.indexOf(u.ma) >= 0).sort((a, b) => nh(b) - nh(a));
+  const tong = avail.reduce((a, u) => a + soDau_(u), 0);
+  let can = headsOf_(k, loaiCu) || 1, note = '';
+  if (can > tong) { const moi = [4, 2, 1].find(h => h <= tong); note = 'đổi công suất ' + loaiCu + ' → ' + DAU_CAP_[k][moi] + ' (vị trí mới chỉ có ' + tong + ' ' + dauCap_(k) + ')'; can = moi; }
   if (st.msg) note = (note ? note + '; ' : '') + st.msg;
-  const nh = u => nhanh.indexOf((u.ma.match(/[AB]$/) || [''])[0]) >= 0 ? 1 : 0;      // giữ nhánh A/B như phiếu gốc
-  chon.sort((a, b) => nh(b) - nh(a));
-  return { loai: loai, tb: chon.slice(0, n).map(u => tbStr_(k, u, u.ong ? (loai === u.cap ? 2 : 1) : 1)).join(', '), note: note };
+  let con = can; const chuan = [];
+  avail.forEach(u => { if (con <= 0) return; const n = Math.min(soDau_(u), con); con -= n; chuan.push(tbStr_(k, u, n)); });
+  return { loai: DAU_CAP_[k][can], tb: chuan.join(', '), note: note };
 }
 
 function dongBoViTriACDM() {
@@ -1738,6 +1745,7 @@ function dongBoViTriACDM() {
     if (doi) console.log('ACDM đổi vị trí: ' + doi + ' phiếu');
   } finally { lock.releaseLock(); }
   try { nhacXacNhan_(); } catch (e) { console.error(e); }
+  try { kiemTraLo_(); } catch (e) { console.error('Kiểm tra lô phiếu: ' + e); }
 }
 
 /**
@@ -1792,4 +1800,150 @@ function msgDoiViTri_(r, cu, moi, thay, ngoaiCau) {
   m.line().add('Trạng thái: ' + r[C['Trạng thái']] + (r[C['NV được phân công']] ? ' · NV phân công: ' + r[C['NV được phân công']] + ' → chuyển sang vị trí mới' : ''), B);
   if (r[C['Trạng thái']] === 'Chờ tiếp nhận') m.line().add('👉 Trực Đội tiếp nhận: ', B).add(appUrl_() + '#tn=' + r[0] + '&nv=' + staffKey_());
   return m;
+}
+
+
+/* ======================= 10. KIỂM TRA PHIẾU HÀNG LOẠT / ĐẦU CA (v19 – 24/12/2026) ======================= */
+/**
+ * Chạy cùng trigger 5 phút (dongBoViTriACDM). BOT gửi CA4 + Trực Đội 1 tin tổng hợp:
+ *  (a) LÔ PHIẾU: cùng 1 thẻ gửi ≥ LO_MIN phiếu trong 30 phút (gửi xong ≥ 5 phút) – rà 1 lần;
+ *  (b) ĐẦU CA: 07:15 và 19:15 rà toàn bộ phiếu còn hiệu lực của ca sắp tới.
+ * Mỗi phiếu có vấn đề kèm link ✅ Xác nhận (#tn=) và ❌ Từ chối (#tc= → Không thực hiện + báo nhóm hãng);
+ * các phiếu "Chờ tiếp nhận" không có vấn đề kèm 1 link tiếp nhận tất cả.
+ * Tiêu chí: sai so ACDM · trùng thiết bị chồng giờ · giờ đóng cấp lệch TOBT > 2 giờ hoặc cấp > 3 giờ · thiết bị đang dừng hoạt động.
+ */
+const LO_MIN = 3, LO_PHUT = 30, KT_CA = [7 * 60 + 15, 19 * 60 + 15];
+
+function ctxKT_(mo) {
+  const fl = {}, st = {};
+  return {
+    rows: mo,
+    lay: d => { const k = fmtD_(d); if (!fl[k]) { try { fl[k] = allFlights_(d).all; } catch (e) { fl[k] = []; } } return fl[k]; },
+    st: cau => { if (!st[cau]) { try { st[cau] = standStatus_(cau); } catch (e) { st[cau] = {}; } } return st[cau]; }
+  };
+}
+const ngayPhieu_ = r => parseD_(fmtD_(r[C['Ngày phục vụ']] instanceof Date ? r[C['Ngày phục vụ']] : parseD_(String(r[C['Ngày phục vụ']]))));
+const cbPhieu_ = r => { const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi'); return { loai: loai, cb: normCb_(loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']]) }; };
+const tbPhieu_ = (r, k, t) => String(r[C[t + ' - thiết bị']] || '').split(/\s*,\s*/).filter(String).map(tachTB_)
+  .map(x => { const u = (TB_DANH_MUC[k][+r[C['Cầu']]] || []).find(y => y.ma.replace(/\s/g, '') === x.ma.replace(/\s/g, '')); return u ? { u: u, n: x.n || 1 } : null; }).filter(Boolean);
+
+/** Danh sách vấn đề của 1 phiếu (rỗng = không phát hiện vấn đề) */
+function kiemTraPhieu_(r, ctx) {
+  const loi = [], H = 3600e3, ngay = ngayPhieu_(r), { loai, cb } = cbPhieu_(r), cau = +r[C['Cầu']], vt = pad2_(cau);
+  const hm = t => Utilities.formatDate(new Date(t), TZ, 'HH:mm'), gio = p => Math.floor(p / 60) + 'h' + pad2_(p % 60);
+  // 1. Sai so với ACDM
+  let tobt = null;
+  try {
+    const tim = timChuyenPhieu_(r, loai, cb, ngay, ctx.lay);
+    if (!tim.f) loi.push('ACDM: ' + tim.lyDo);
+    else {
+      if (standNo_(tim.f.cau) >= 0 && standNo_(tim.f.cau) !== cau) loi.push('ACDM ghi ' + cb + ' ở vị trí ' + tim.f.cau + ', phiếu ghi vị trí ' + vt);
+      if (loai === 'Đi' && tim.f.xong) loi.push('ACDM: chuyến ' + cb + ' đã rời bến');
+      if (loai === 'Đi' && tim.f.gioFull) tobt = gioMs_(tim.f.gioFull, ngay);
+    }
+  } catch (e) { console.error(e); }
+  // 2. Giờ cấp lệch TOBT (chuyến đi) / cấp quá dài
+  SVC_LIST.forEach(([k, t, ma]) => {
+    if (k === 'nuoc' || !r[C[t + ' - loại']]) return;
+    const a = gioMs_(r[C[t + ' - từ']], ngay), b = gioMs_(r[C[t + ' - đến']], ngay);
+    if (a !== null && b !== null && b - a > 3 * H) loi.push(ma + ' cấp ' + gio(Math.round((b - a) / 60e3)) + ' (quá 3 giờ)');
+    if (tobt !== null && b !== null && Math.abs(b - tobt) > 2 * H)
+      loi.push(ma + ' đóng cấp ' + hm(b) + ' lệch TOBT ' + hm(tobt) + ' tới ' + gio(Math.round(Math.abs(b - tobt) / 60e3)));
+  });
+  // 3. Thiết bị đang dừng hoạt động
+  const st = ctx.st(cau);
+  [['dien', 'Điện'], ['khi', 'Khí']].forEach(([k, t]) => {
+    if (!r[C[t + ' - loại']] || !st[k]) return;
+    if (st[k].lock) return loi.push(TEN_TB[k] + ': ' + st[k].msg);
+    tbPhieu_(r, k, t).forEach(x => { if ((st[k].down || []).some(y => y.ma === x.u.ma)) loi.push(x.u.ma + ' đang dừng hoạt động'); });
+  });
+  // 4. Trùng thiết bị, chồng giờ với phiếu khác còn hiệu lực
+  [['dien', 'Điện'], ['khi', 'Khí']].forEach(([k, t]) => {
+    if (!r[C[t + ' - loại']]) return;
+    const a = gioMs_(r[C[t + ' - từ']], ngay), b = gioMs_(r[C[t + ' - đến']], ngay); if (a === null || b === null) return;
+    const toi = tbPhieu_(r, k, t);
+    ctx.rows.forEach(o => {
+      if (o[0] === r[0] || +o[C['Cầu']] !== cau || !o[C[t + ' - loại']]) return;
+      const nd = ngayPhieu_(o), oa = gioMs_(o[C[t + ' - từ']], nd), ob = gioMs_(o[C[t + ' - đến']], nd);
+      if (oa === null || ob === null || !(a < ob && oa < b)) return;
+      const ban = tbPhieu_(o, k, t);
+      toi.forEach(x => { const y = ban.find(z => z.u.ma === x.u.ma);
+        if (y && x.n + y.n > soDau_(x.u)) loi.push(x.u.ma + ' trùng giờ với phiếu ' + o[0] + ' (' + cbPhieu_(o).cb + ' ' + hm(oa) + '–' + hm(ob) + ')'); });
+    });
+  });
+  return loi;
+}
+
+function msgKiemTra_(tieuDe, phu, rows, ctx) {
+  const m = new ZMsg_(), B = ['b'], RB = ['b', DO], key = staffKey_(), url = appUrl_(), H = 3600e3;
+  const kq = rows.map(r => ({ r: r, loi: kiemTraPhieu_(r, ctx) }));
+  const loi = kq.filter(x => x.loi.length), sach = kq.filter(x => !x.loi.length && x.r[C['Trạng thái']] === 'Chờ tiếp nhận');
+  const cho = rows.filter(r => r[C['Trạng thái']] === 'Chờ tiếp nhận').length;
+  const dv = r => SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']]).join(', ');
+  const gioPhieu = r => { const g = khungGio_(r, ngayPhieu_(r)); return g ? Utilities.formatDate(new Date(g.tu), TZ, 'HH:mm') : ''; };
+  m.add('🔎 ' + tieuDe, RB);
+  if (phu) m.line().add(phu);
+  m.line().add('Tổng ' + rows.length + ' phiếu (' + cho + ' chờ tiếp nhận) · ', B).add('⚠️ ' + loi.length + ' phiếu cần kiểm tra', loi.length ? RB : B);
+  loi.slice(0, 12).forEach((x, i) => {
+    const r = x.r, vt = pad2_(r[C['Cầu']]);
+    m.line().line().add((i + 1) + '. ' + r[0] + ' · ' + cbPhieu_(r).cb + ' · vị trí ' + vt + ' · ' + gioPhieu(r) + ' · ' + dv(r) + ' (' + r[C['Trạng thái']] + ')', B);
+    x.loi.forEach(l => m.line().add('   ⚠️ ' + l, ['b', DO]));
+    if (r[C['Trạng thái']] === 'Chờ tiếp nhận') m.line().add('   ✅ Xác nhận: ').add(url + '#tn=' + r[0] + '&nv=' + key);
+    m.line().add('   ❌ Từ chối: ').add(url + '#tc=' + r[0] + '&nv=' + key);
+  });
+  if (loi.length > 12) m.line().add('… và ' + (loi.length - 12) + ' phiếu khác cần kiểm tra – xem tab Tiếp nhận YC.', B);
+  if (sach.length) {
+    m.line().line().add('✅ ' + sach.length + ' phiếu chờ tiếp nhận không phát hiện vấn đề: ', B).add(sach.map(x => x.r[0] + ' ' + cbPhieu_(x.r).cb + ' (' + pad2_(x.r[C['Cầu']]) + ')').join(', '));
+    m.line().add('👉 Tiếp nhận tất cả: ', B).add(url + '#tn=' + sach.map(x => x.r[0]).join(',') + '&nv=' + key);
+  }
+  return { m: m, soLoi: loi.length };
+}
+
+function kiemTraLo_(now) {
+  now = now || new Date();
+  const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
+  const from = Math.max(2, last - 800), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+  const t = now.getTime(), H = 3600e3, props = PropertiesService.getScriptProperties();
+  const mo = v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0 && r[1] instanceof Date);
+  const ctx = ctxKT_(mo), hm = x => Utilities.formatDate(new Date(x), TZ, 'HH:mm');
+  // (a) Lô phiếu
+  let da = {}; try { da = JSON.parse(P_('KT_LO') || '{}'); } catch (e) { }
+  Object.keys(da).forEach(id => { if (t - da[id] > 3 * 86400e3) delete da[id]; });
+  const nhom = {};
+  mo.filter(r => !da[r[0]] && t - r[1].getTime() <= 3 * H).forEach(r => { const k = String(r[C['Số thẻ']]).toUpperCase(); (nhom[k] = nhom[k] || []).push(r); });
+  Object.keys(nhom).forEach(k => {
+    const ds = nhom[k].sort((a, b) => a[1] - b[1]);
+    let cum = [];
+    const xet = () => {
+      if (cum.length >= LO_MIN && t - cum[cum.length - 1][1].getTime() >= 5 * 60e3) {
+        const r0 = cum[0], x = msgKiemTra_('KIỂM TRA LÔ ' + cum.length + ' PHIẾU · ' + r0[C['Họ tên người yêu cầu']] + ' (' + r0[C['Số thẻ']] + (r0[C['Hãng']] ? ', ' + r0[C['Hãng']] : '') + ')',
+          'Gửi từ ' + hm(r0[1]) + ' đến ' + hm(cum[cum.length - 1][1]) + ' ngày ' + fmtD_(r0[1]) + '. Đề nghị Trực Đội xác nhận hoặc từ chối ngay các phiếu cần kiểm tra.', cum, ctx);
+        sendNoiBo_(x.m); cum.forEach(r => da[r[0]] = t);
+      }
+    };
+    ds.forEach(r => { if (cum.length && r[1].getTime() - cum[0][1].getTime() > LO_PHUT * 60e3) { xet(); cum = []; } cum.push(r); });
+    xet();
+  });
+  props.setProperty('KT_LO', JSON.stringify(da));
+  // (b) Đầu ca 07:15 / 19:15
+  const p = now.getHours() * 60 + now.getMinutes(), moc = KT_CA.find(x => p >= x && p < x + 60);
+  if (moc === undefined) return;
+  const khoa = Utilities.formatDate(now, TZ, 'yyyyMMdd') + '-' + moc;
+  if (P_('KT_CA_LAST') === khoa) return;
+  props.setProperty('KT_CA_LAST', khoa);
+  const ca = mo.filter(r => { const g = khungGio_(r, ngayPhieu_(r)); return r[C['Trạng thái']] === 'Chờ tiếp nhận' || (g && g.den >= t && g.tu <= t + 13 * H); });
+  if (!ca.length) return;
+  const x = msgKiemTra_('RÀ SOÁT PHIẾU ĐẦU CA ' + (moc < 12 * 60 ? 'NGÀY' : 'ĐÊM') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM'),
+    'Các phiếu còn hiệu lực phục vụ trong ca (tính đến ' + hm(t + 13 * H) + ').', ca, ctx);
+  sendNoiBo_(x.m);
+}
+
+/** Cảnh báo hiện tại của 1 phiếu – app dùng để điền sẵn lý do khi Trực Đội bấm link ❌ Từ chối */
+function canhPhieu_(id) {
+  try {
+    const sh = getSheet_(), last = sh.getLastRow(), from = Math.max(2, last - 800);
+    const v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+    const r = v.find(x => x[0] === id); if (!r) return [];
+    return kiemTraPhieu_(r, ctxKT_(v.filter(x => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(x[C['Trạng thái']]) >= 0)));
+  } catch (e) { console.error(e); return []; }
 }
