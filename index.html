@@ -22,7 +22,9 @@ header h1{margin:0;font-size:16px;padding-right:86px}
 #langOv .box{background:#fff;border-radius:16px;padding:22px 18px;max-width:360px;width:100%;text-align:center}
 #langOv h2{margin:4px 0 2px;font-size:17px;color:var(--navy)}#langOv p{margin:0 0 16px;color:#555;font-size:13px}
 #langOv button{display:block;width:100%;margin:10px 0;padding:15px;font-size:17px;font-weight:700;border-radius:12px;border:2px solid var(--blue);background:#fff;color:var(--navy);font-family:inherit}
-#langOv button:active{background:var(--blue);color:#fff}header small{opacity:.85;font-size:12px}
+#langOv button:active{background:var(--blue);color:#fff}
+#langOv button.last{border-width:3px;background:#eef4fc}
+#langOv button.last::after{content:" ✓"}header small{opacity:.85;font-size:12px}
 main{max-width:640px;margin:0 auto;padding:12px 12px 150px}
 .tab{display:none}.tab.on{display:block}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -282,7 +284,7 @@ const CAU_T2 = [2,3,4,5,6,7,8,12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30
 const SVC = [
   {k:"dien", ic:"⚡", ten:"Điện - GPU",     tg:"điện", loai:["90KVA","180KVA","360KVA"]},
   {k:"nuoc", ic:"💧", ten:"Nước sạch - PWS", tg:"nước", loai:["Under 200 seats","Above 200 seats"], luong:true, noTime:true},
-  {k:"khi",  ic:"🌬", ten:"Khí - PCA",       tg:"khí",  loai:["45T","90T"]}
+  {k:"khi",  ic:"🌬", ten:"Khí - PCA",       tg:"khí",  loai:["45T","90T","180T"]}
 ];
 const DV_NUOC = ["%","lít","gallon"];
 /* Danh mục GPU / PCA cố định theo vị trí (khớp TB_DANH_MUC trên máy chủ) */
@@ -292,46 +294,44 @@ const TBC=(()=>{ const g={},k={}; const add=(o,l,cap,list,capOng)=>list.forEach(
   add(k,"PCA","90T",["12B","14A","14B","28B","15B","16B","19B","20B","21B","22B","25B","26B","27B"],"45T"); // mỗi nhánh 2 ống 45T
   add(k,"PCA","45T",["02","03","04","05","06","07","08","17A","17B","18A","18B","23A","23B","24A","24B","30","31","32","33"]);   // 17/18/23/24: 1 ống 45T
   return {dien:g,khi:k}; })();
-/* Chọn 1 cáp/ống → loại 90KVA/45T; chọn cả 2 → ghi theo tổng 180KVA/90T */
-const capsOf=u=>u.ong?[u.capOng,u.cap]:[u.cap], capFor=(u,n)=>u.ong?(n>=2?u.cap:u.capOng):u.cap, dauCap=k=>k==="dien"?"cáp":"ống";
+/* v17: công suất = CỘNG TỔNG số cáp/ống đã tích (mỗi cáp GPU 90KVA, mỗi ống PCA 45T); chỉ 1, 2 hoặc 4 */
+const DAUCAP={dien:{1:"90KVA",2:"180KVA",4:"360KVA"},khi:{1:"45T",2:"90T",4:"180T"}}, DAU1={dien:"90KVA",khi:"45T"};
+const dauCap=k=>k==="dien"?"cáp":"ống", soDau=u=>u.ong||1;
+const headsOf=(k,v)=>+(Object.keys(DAUCAP[k]||{}).find(h=>DAUCAP[k][h]===v)||0);
 let tbSel={dien:[],khi:[]}, tbDown={dien:[],khi:[]}, tbFromChip=false;
-const CMB={dien:{14:{cap:"360KVA",ma:["GPU 14A","GPU 14B"]}}}, comboOf=k=>(CMB[k]||{})[+$("cau").value]||null;
 const tbUnits=k=>TBC[k]?(TBC[k][+$("cau").value]||[]):[];
-const tbAvail=(k,cap)=>tbUnits(k).filter(u=>!tbDown[k].includes(u.ma)&&(!cap||capsOf(u).includes(cap)));
+const tbAvail=k=>tbUnits(k).filter(u=>!tbDown[k].includes(u.ma));
 const tbGroups=k=>{ const o={}; tbSel[k].forEach(c=>{ const ma=c.split("#")[0]; o[ma]=(o[ma]||0)+1; }); return Object.keys(o).map(ma=>({u:tbUnits(k).find(x=>x.ma===ma),n:o[ma]})).filter(g=>g.u); };
-const tbLoai=k=>{ const cb=comboOf(k), gs=tbGroups(k); if(cb&&gs.length===cb.ma.length&&gs.every(g=>cb.ma.includes(g.u.ma)&&g.n===2)) return cb.cap; const s=[...new Set(gs.map(g=>capFor(g.u,g.n)))]; return s.length===1?s[0]:(s.length?"MIX":""); };
+const tbHeads=k=>tbGroups(k).reduce((a,g)=>a+g.n,0);
+const tbLoai=k=>{ const H=tbHeads(k); return !H?"":(DAUCAP[k][H]||"MIX"); };
 const tbOut=k=>tbGroups(k).map(g=>g.u.ong?`${g.u.ma} (${g.n} ${dauCap(k)})`:g.u.ma).join(", ");
 const codesFor=(k,u,n)=>u.ong?[...Array(n)].map((_,i)=>u.ma+"#"+(i+1)):[u.ma];
+function segShow(k,v){ $("seg_"+k).querySelectorAll("button").forEach(x=>x.classList.toggle("on",v!==null&&x.dataset.v===v)); }
 function renderTb(k){
   const box=$("tbs_"+k); if(!box) return; const units=tbUnits(k);
   if(!$("cau").value){ box.innerHTML=`<span class="tbl">👆 Chọn vị trí đỗ trước, rồi chọn cáp/ống tại đây.</span>`; return; }
   if(!units.length){ box.innerHTML=""; return; }
-  const need=chosen(k)&&tbAvail(k,chosen(k)).length>1&&!tbSel[k].length, mix=tbLoai(k)==="MIX", sp=units.find(u=>u.ong);
-  box.innerHTML=`<span class="tbl">${sp?"Chọn "+dauCap(k)+" cần dùng":"Chọn thiết bị cần dùng"} (công suất tự hiện ở trên):</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma);
+  const mix=tbLoai(k)==="MIX", tong=tbAvail(k).reduce((a,u)=>a+soDau(u),0);
+  const mo=[1,2,4].filter(h=>h<=tong).map(h=>h+" "+dauCap(k)+" = "+DAUCAP[k][h]).join("; ");
+  box.innerHTML=`<span class="tbl">Chọn ${dauCap(k)} cần dùng (công suất tự hiện ở trên):</span>`+units.map(u=>{ const dn=tbDown[k].includes(u.ma);
     return (u.ong?[1,2]:[0]).map(h=>{ const c=h?u.ma+"#"+h:u.ma, on=tbSel[k].includes(c);
-      return `<button type="button" class="${on?"on":""} ${dn?"dis":""}" data-c="${c}" ${dn?"disabled":""}>${u.ma.replace(" ","")}${h?" · "+dauCap(k)+" "+h+" · "+u.capOng:" · "+u.cap}</button>`; }).join(""); }).join("")
-    +(sp?`<span class="need" style="color:#555">Mỗi nhánh ${sp.ma.replace(/\d.*/,"").trim()} có 2 ${dauCap(k)} ${sp.capOng}: chọn 1 ${dauCap(k)} = ${sp.capOng}, chọn 2 ${dauCap(k)} = ${sp.cap}.</span>`:"")
-    +(comboOf(k)?`<span class="need" style="color:#555">Chọn đủ 4 cáp (${comboOf(k).ma.map(m=>m.replace(" ","")).join(" + ")}) = ${comboOf(k).cap}.</span>`:"")
-    +(mix?`<span class="need">Các nhánh phải chọn cùng số ${dauCap(k)}.</span>`:need?`<span class="need">Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).</span>`:"");
+      return `<button type="button" class="${on?"on":""} ${dn?"dis":""}" data-c="${c}" ${dn?"disabled":""}>${u.ma.replace(" ","")}${h?" · "+dauCap(k)+" "+h:""} · ${DAU1[k]}</button>`; }).join(""); }).join("")
+    +`<span class="need" style="color:#555">Công suất cộng tổng: ${mo}.</span>`
+    +(mix?`<span class="need">Chỉ chọn 1, 2 hoặc 4 ${dauCap(k)} (đang chọn ${tbHeads(k)}).</span>`:"");
   box.querySelectorAll("button").forEach(b=>b.onclick=()=>{
     const c=b.dataset.c; tbSel[k]=tbSel[k].includes(c)?tbSel[k].filter(x=>x!==c):tbSel[k].concat(c);
     const L=tbLoai(k);
-    if(!tbSel[k].length&&chosen(k)){ tbFromChip=true; $("seg_"+k).querySelector("button.none").click(); tbFromChip=false; }   // bỏ hết cáp/ống → Không dùng
-    if(L&&L!=="MIX"&&chosen(k)!==L){ const btn=[...$("seg_"+k).querySelectorAll("button")].find(x=>x.dataset.v===L); if(btn){ tbFromChip=true; btn.click(); tbFromChip=false; } }
+    if(!L){ if(chosen(k)){ tbFromChip=true; $("seg_"+k).querySelector("button.none").click(); tbFromChip=false; } }   // bỏ hết → Không dùng
+    else if(L==="MIX"){ segShow(k,null); $("svc_"+k).classList.add("on"); }                                            // 3 đầu: không sáng ô nào
+    else if(chosen(k)!==L){ const btn=[...$("seg_"+k).querySelectorAll("button")].find(x=>x.dataset.v===L); if(btn){ tbFromChip=true; btn.click(); tbFromChip=false; } }
     renderTb(k);
   });
 }
-function tbAfterSeg(k,v){
+function tbAfterSeg(k,v){                       // chỉ chạy khi bấm "Không" hoặc khi nạp lại phiếu để sửa
   if(!TBC[k]||tbFromChip) return renderTb(k);
-  const cb=comboOf(k);
-  if(!v) tbSel[k]=[];
-  else if(cb&&v===cb.cap) tbSel[k]=[].concat(...cb.ma.map(m=>tbUnits(k).find(u=>u.ma===m)).filter(u=>u&&!tbDown[k].includes(u.ma)).map(u=>codesFor(k,u,2)));
-  else {
-    let gs=tbGroups(k).map(g=>g.u).filter(u=>capsOf(u).includes(v)&&!tbDown[k].includes(u.ma));
-    if(!gs.length){ const a=tbAvail(k,v); if(a.length===1) gs=a; }
-    tbSel[k]=[].concat(...gs.map(u=>codesFor(k,u,u.ong?(v===u.cap?2:1):1)));
-    if(cb&&tbLoai(k)===cb.cap){ const u=tbUnits(k).find(x=>x.ma===cb.ma[0]); tbSel[k]=codesFor(k,u,2); }   // rời 360KVA → giữ 1 nhánh 14A
-  }
+  tbSel[k]=[];
+  let con=headsOf(k,v);
+  tbAvail(k).forEach(u=>{ if(con<=0) return; const n=Math.min(soDau(u),con); con-=n; tbSel[k]=tbSel[k].concat(codesFor(k,u,n)); });
   renderTb(k);
 }
 /* =============================================== */
@@ -402,7 +402,7 @@ function showDown(st){
     $("seg_"+s.k).querySelectorAll("button:not(.none)").forEach(b=>{
       const na=!lock&&Array.isArray(t.cap)&&t.cap.length>0&&t.cap.indexOf(b.dataset.v)<0;
       b.classList.toggle("na",na); b.title=na?"Vị trí "+vt+" không có thiết bị "+b.dataset.v:"";
-      if(b.dataset.v==="360KVA") b.style.display=Array.isArray(t.cap)&&t.cap.includes("360KVA")?"":"none";   // chỉ hiện ở vị trí 14
+      if(b.dataset.v==="360KVA"||b.dataset.v==="180T") b.style.display=Array.isArray(t.cap)&&t.cap.includes(b.dataset.v)?"":"none";   // chỉ hiện ở vị trí 14
       if(na&&b.classList.contains("on")) $("seg_"+s.k).querySelector("button.none").click();
     });
     if(lock) $("seg_"+s.k).querySelector("button.none").click();
@@ -410,7 +410,8 @@ function showDown(st){
   });
 }
 async function loadFlights(){
-  tbSel={dien:[],khi:[]}; setInfo(null); showDown({}); flItems=[]; $("flList").style.display="none"; $("flList").innerHTML=""; updLabel();
+  tbSel={dien:[],khi:[]}; ["dien","khi"].forEach(k=>{ if(chosen(k)||tbLoai(k)){ tbFromChip=true; $("seg_"+k).querySelector("button.none").click(); tbFromChip=false; } });   // đổi vị trí → Điện/Khí về "Không"
+  setInfo(null); showDown({}); flItems=[]; $("flList").style.display="none"; $("flList").innerHTML=""; updLabel();
   if(!$("ngay").value||!$("cau").value){ $("flMsg").textContent="Chọn ngày bay và vị trí đỗ để hiện danh sách chuyến bay."; return; }
   if(!ONLINE){ $("flMsg").textContent="DEMO: chưa kết nối máy chủ – bấm “nhập tay”."; return; }
   $("flMsg").textContent="⏳ Đang lấy chuyến bay từ ACDM...";
@@ -533,11 +534,10 @@ function validate(){
   }
   if(!$("ngay").value||!$("cau").value) return "Chọn ngày bay và vị trí đỗ.";
   if(!selFl||!selFl.cb) return "Chọn chuyến bay trong danh sách (hoặc nhập tay).";
-  for(const k of ["dien","khi"]) if(chosen(k)){
-    if(tbLoai(k)==="MIX") return "Các nhánh "+(k==="dien"?"GPU":"PCA")+" phải chọn cùng số "+dauCap(k)+".";
-    if(tbSel[k].length&&tbLoai(k)!==chosen(k)) return "Thiết bị "+(k==="dien"?"GPU":"PCA")+" đã chọn là loại "+tbLoai(k)+", không khớp "+chosen(k)+".";
-    if(tbAvail(k,chosen(k)).length>1&&!tbSel[k].length)
-      return "Chọn thiết bị "+(k==="dien"?"GPU":"PCA")+" cần cấp ("+tbAvail(k,chosen(k)).map(u=>u.ma.replace(" ","")).join(" / ")+").";
+  for(const k of ["dien","khi"]){
+    if(tbLoai(k)==="MIX") return "Chỉ chọn 1, 2 hoặc 4 "+dauCap(k)+" "+(k==="dien"?"GPU":"PCA")+" (đang chọn "+tbHeads(k)+").";
+    if(chosen(k)&&tbSel[k].length&&tbLoai(k)!==chosen(k)) return "Thiết bị "+(k==="dien"?"GPU":"PCA")+" đã chọn là loại "+tbLoai(k)+", không khớp "+chosen(k)+".";
+    if(chosen(k)&&!tbSel[k].length&&tbAvail(k).length) return "Chọn "+dauCap(k)+" "+(k==="dien"?"GPU":"PCA")+" cần dùng.";
   }
   if(!SVC.some(s=>chosen(s.k))) return "Chọn ít nhất 01 dịch vụ (Điện / Nước / Khí).";
   for(const s of SVC) if(chosen(s.k)){
@@ -584,7 +584,7 @@ async function startEditO(o,byCard){
     (b||seg.querySelector("button.none")).click();
     if(x&&!s.noTime){ $("tu_"+s.k).value=toDT(x.tu); $("den_"+s.k).value=toDT(x.den); checkTime(s.k); }
     if(x&&s.luong){ $("luong_"+s.k).value=x.luong||""; $("dvl_"+s.k).value=x.dvLuong||"%"; }
-    if(x&&x.tb&&TBC[s.k]){ tbSel[s.k]=[].concat(...String(x.tb).split(/\s*,\s*/).map(t=>{ const m=t.match(/^(.*?)\s*\((\d)\s*(?:ống|cáp)\)$/), ma=(m?m[1]:t).trim(), u=tbAvail(s.k).find(y=>y.ma===ma); return u?codesFor(s.k,u,u.ong?(m?+m[2]:(x.loai===u.cap?2:1)):1):[]; })); renderTb(s.k); }
+    if(x&&x.tb&&TBC[s.k]){ tbSel[s.k]=[].concat(...String(x.tb).split(/\s*,\s*/).map(t=>{ const m=t.match(/^(.*?)\s*\((\d)\s*(?:ống|cáp)\)$/), ma=(m?m[1]:t).trim(), u=tbAvail(s.k).find(y=>y.ma===ma); return u?codesFor(s.k,u,u.ong?(m?+m[2]:1):1):[]; })); renderTb(s.k); }
   });
   $("ghiChu").value=o.ghiChu||""; $("camKet").checked=false;
   toast("Đã nạp phiếu "+o.id+" – chỉnh sửa rồi bấm GỬI PHIẾU YÊU CẦU.","#1e5fb3");
@@ -829,7 +829,7 @@ const EN={
 "⚡ Điện - GPU":"⚡ Power - GPU","💧 Nước sạch - PWS":"💧 Potable water - PWS","🌬 Khí - PCA":"🌬 Pre-conditioned air - PCA","Không":"None",
 "Thiết bị tại vị trí:":"Units at this stand:",
 "👆 Chọn vị trí đỗ trước, rồi chọn cáp/ống tại đây.":"👆 Select the parking stand first, then pick cables/hoses here.",
-"Chọn cáp cần dùng (công suất tự hiện ở trên):":"Pick the cables you need (power rating shows above):",
+"Chọn cáp cần dùng (công suất tự hiện ở trên):":"Pick the cables you need (the rating lights up above):",
 "Chọn ống cần dùng (công suất tự hiện ở trên):":"Pick the hoses you need (capacity shows above):",
 "Chọn thiết bị cần dùng (công suất tự hiện ở trên):":"Pick the unit(s) you need (rating shows above):","Chọn thiết bị cần cấp (có thể chọn cả 2 nhánh A + B).":"Select the unit(s) to use (you may select both A + B).",
 "Thời gian mở cấp điện":"Power ON time","Thời gian đóng cấp điện":"Power OFF time","Thời gian mở cấp khí":"PCA ON time","Thời gian đóng cấp khí":"PCA OFF time",
@@ -877,6 +877,9 @@ const ENP=[
  [/^(\S+) · (cáp|ống) (\d) · (\S+)$/,(m,a,b,n,c)=>a+" · "+(b==="cáp"?"cable":"hose")+" "+n+" · "+c],
  [/^Mỗi nhánh (\S+) có 2 (cáp|ống) (\S+): chọn 1 (?:cáp|ống) = (\S+), chọn 2 (?:cáp|ống) = (\S+)\.$/,(m,a,b,c,d,e)=>{const w=b==="cáp"?"cable":"hose";return "Each "+a+" branch has 2 "+w+"s of "+c+": 1 "+w+" = "+d+", 2 "+w+"s = "+e+".";}],
  [/^Chọn đủ 4 cáp \((.+)\) = (\S+)\.$/,"Select all 4 cables ($1) = $2."],
+ [/^Công suất cộng tổng: (.+)\.$/,(m,a)=>"Ratings add up: "+a.replace(/ cáp/g," cable(s)").replace(/ ống/g," hose(s)")+"."],
+ [/^Chỉ chọn 1, 2 hoặc 4 (cáp|ống)(?: (GPU|PCA))? \(đang chọn (\d)\)\.$/,(m,b,c,n)=>"Select only 1, 2 or 4 "+(b==="cáp"?"cables":"hoses")+(c?" ("+c+")":"")+" – "+n+" selected."],
+ [/^Chọn (cáp|ống) (GPU|PCA) cần dùng\.$/,(m,b,c)=>"Select the "+c+" "+(b==="cáp"?"cables":"hoses")+" to use."],
  [/^Các nhánh (GPU|PCA) phải chọn cùng số (cáp|ống)\.$/,(m,a,b)=>"All "+a+" branches must use the same number of "+(b==="cáp"?"cables":"hoses")+"."],
  [/^Các nhánh phải chọn cùng số (cáp|ống)\.$/,(m,b)=>"All branches must use the same number of "+(b==="cáp"?"cables":"hoses")+"."],
  [/^Thiết bị (GPU|PCA) đã chọn là loại (\S+), không khớp (\S+)\.$/,"The selected $1 units give $2, which does not match $3."],
@@ -943,7 +946,14 @@ function setLang(l){
 }
 document.querySelectorAll("[data-setlang]").forEach(b=>b.onclick=()=>setLang(b.dataset.setlang));
 document.querySelectorAll("#langSw button").forEach(b=>b.onclick=()=>setLang(b.dataset.l));
-if(LANG) setLang(LANG); else $("langOv").style.display="flex";
+/* v16: lần nào mở app cũng hiện trang bìa chọn ngôn ngữ (ngôn ngữ lần trước được đánh dấu ✓).
+   Riêng link tiếp nhận phiếu từ BOT (#tn=…) cho NV Đội CA: vào thẳng, không hỏi. */
+if(LANG) setLang(LANG);
+const tuLinkTiepNhan = typeof tnId!=="undefined" && !!tnId;
+if(!LANG || !tuLinkTiepNhan){
+  document.querySelectorAll("[data-setlang]").forEach(b=>b.classList.toggle("last",b.dataset.setlang===LANG));
+  $("langOv").style.display="flex";
+}
 </script>
 </body>
 </html>
