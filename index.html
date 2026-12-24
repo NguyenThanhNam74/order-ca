@@ -514,13 +514,17 @@ $("sendBtn").onclick = async () => {
   try{
     let id;
     if (!ONLINE){ id="DEMO-"+String(Date.now()).slice(-4); const d=ls(DKEY)||[]; d.unshift(toItem(p,id)); ls(DKEY,d.slice(0,30)); }
-    else { const r=await api(p); if(!r.ok) throw new Error(r.error); id=r.orderId; }
+    else { let r=await api(p);
+      if(r.canXacNhan){ if(!hoiSom(r)) return toast("Chưa gửi – kiểm tra lại chuyến bay đã chọn.","#ef6c00"); p.xacNhanSom=true; r=await api(p); }
+      if(!r.ok) throw new Error(r.error); id=r.orderId; }
     remember(p.clientId); showOK(id); if(editing){ toast("Đã sửa: "+editing.id+" → "+id,"#2e7d32"); cancelEdit(true); }
   }catch(e){
     if(!editing && (!navigator.onLine||/fetch|network|load/i.test(e.message))){ enqueue(p); remember(p.clientId); toast("Mất kết nối – phiếu đã lưu trên máy, sẽ TỰ GỬI khi có mạng.","#ef6c00"); }
     else toast("Gửi không thành công: "+e.message,"#c62828");
   }finally{ $("sendBtn").disabled=false; $("sendBtn").textContent="📤 GỬI PHIẾU YÊU CẦU"; }
 };
+/* Máy chủ quét ACDM: chuyến / vị trí không khớp hoặc gửi sớm hơn TOBT quá 4 tiếng → hỏi lại, OK = vẫn gửi */
+function hoiSom(r){ return confirm("⚠️ "+(LANG==="en"&&r.hoiEn||r.error)); }
 function validate(){
   if(!editing||editing.byCard){
     const err=cardErr(); if(err) return err;
@@ -551,7 +555,7 @@ function validate(){
 function collect(){
   const v=id=>$(id).value.trim(), sv=k=>chosen(k)?Object.assign({loai:chosen(k),tu:$("tu_"+k)?v("tu_"+k):"",den:$("den_"+k)?v("den_"+k):""},
     k==="nuoc"?{luong:+v("luong_nuoc"),dvLuong:v("dvl_nuoc")}:{tb:tbOut(k)}):null, f=selFl||{};
-  return { key:APP_KEY, action:"submit", ver:"v8", clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
+  return { key:APP_KEY, action:"submit", ver:"v8", hoiSom:true, clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
     soThe:v("soThe").toUpperCase(), hoTen:v("hoTen"), donVi:v("donVi"), hanThe:v("hanThe"), nguon, vaiTro:v("vaiTro"), sdt:v("sdt"),
     ngay:v("ngay"), cau:v("cau"), loaiChuyen:v("loaiChuyen"), cb:f.cb, route:f.route||"", soDK:f.soDK||"", loaiTB:f.loaiTB||"", hang:f.hang||"", nguonCB:f.nguonCB||"Nhập tay",
     dien:sv("dien"), nuoc:sv("nuoc"), khi:sv("khi"), ghiChu:v("ghiChu"), anhThe:cardDataUrl, ocrText:ocrRaw.slice(0,1500), thietBi:navigator.userAgent.slice(0,150),
@@ -602,7 +606,7 @@ function remember(cid){ const m=ls(MKEY)||[]; m.unshift(cid); ls(MKEY,m.slice(0,
 function enqueue(p){ const q=ls(QKEY)||[]; q.push(p); ls(QKEY,q); showQueue(); }
 function showQueue(){ const q=ls(QKEY)||[]; $("queueBox").style.display=q.length?"block":"none"; $("queueBox").textContent=`⏳ ${q.length} phiếu chưa gửi được – đang chờ mạng.`; }
 async function flushQueue(){ if(!ONLINE||!navigator.onLine) return; const q=ls(QKEY)||[]; if(!q.length) return; const left=[];
-  for(const p of q){ try{ const r=await api(p); r.ok?toast("Đã gửi bù phiếu "+r.orderId,"#2e7d32"):left.push(p); }catch(e){ left.push(p); } }
+  for(const p of q){ try{ let r=await api(p); if(r.canXacNhan){ if(!hoiSom(r)){ toast("Đã bỏ phiếu "+p.cb+" chưa gửi – vui lòng tạo lại phiếu đúng chuyến.","#ef6c00"); continue; } p.xacNhanSom=true; r=await api(p); } r.ok?toast("Đã gửi bù phiếu "+r.orderId,"#2e7d32"):left.push(p); }catch(e){ left.push(p); } }
   ls(QKEY,left); showQueue(); }
 window.addEventListener("online",flushQueue); showQueue(); flushQueue();
 

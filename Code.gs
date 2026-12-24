@@ -383,18 +383,29 @@ function submit_(d) {
     const err = validate_(d); if (err) return { ok: false, error: err };
     const ban = hanChe_(d.soThe);
     if (ban) return { ok: false, error: 'Thẻ ' + d.soThe + ' đang tạm dừng gửi phiếu (' + ban + '). Liên hệ Đội vận hành Cầu hành khách.' };
-    // Chống trùng: cùng ngày + cùng chuyến + trùng dịch vụ với order đang hiệu lực
-    const day = fmtD_(parseD_(d.ngay));
-    const trung = findRow_(sh, r => r[0] !== d.thayThe && ACTIVE.indexOf(r[C['Trạng thái']]) >= 0 &&
-      fmtD_(r[C['Ngày phục vụ']]) === day && (r[C['CB đi']] || r[C['CB đến']]) === d.cb &&
-      SVC_LIST.some(([k, t]) => d[k] && r[C[t + ' - loại']]));
-    if (trung) return { ok: false, error: 'Chuyến ' + d.cb + ' ngày ' + day + ' đã có phiếu ' + trung.row[0] + ' (' + trung.row[C['Trạng thái']] +
-      ') cho dịch vụ này. Muốn thay đổi: vào "Phiếu của tôi" → Sửa; nếu phiếu do người khác gửi, tìm theo số hiệu chuyến bay rồi Sửa (quét thẻ).' };
+    // Chống trùng: cùng chuyến với phiếu đang hiệu lực. Trùng dịch vụ → không tạo phiếu, nhắc Trực Đội phiếu cũ; khác dịch vụ → vẫn tạo, kèm cảnh báo
+    const day = fmtD_(parseD_(d.ngay)), daCo = [];
+    findRow_(sh, r => { if (r[0] !== d.thayThe && ACTIVE.indexOf(r[C['Trạng thái']]) >= 0 && cungChuyen_(r, d)) daCo.push(r); return false; });
+    const trung = daCo.find(r => SVC_LIST.some(([k, t]) => d[k] && r[C[t + ' - loại']]));
+    if (trung) {
+      try { baoTrung_(trung, d); } catch (e) { console.error('Báo trùng phiếu: ' + e); }
+      return { ok: false, error: 'PHIẾU ĐÃ YÊU CẦU: chuyến ' + d.cb + ' ngày ' + fmtD_(trung[C['Ngày phục vụ']]) + ' đã có phiếu ' + trung[0] + ' gửi lúc ' + gioGui_(trung) + ' (' + trung[C['Trạng thái']] +
+        ') cho dịch vụ này. Muốn thay đổi: vào "Phiếu của tôi" → Sửa; nếu phiếu do người khác gửi, tìm theo số hiệu chuyến bay rồi Sửa (quét thẻ).' };
+    }
+
+    // v12: quét ACDM – đúng chuyến, đúng vị trí cầu, trong vòng 4 giờ trước TOBT; không khớp → app đề nghị người gửi kiểm tra lại
+    // Gửi sớm vẫn ghi nhận: tin BOT nhắc bàn giao ca phục vụ. (app cũ không có hoiSom thì không hỏi, chỉ cảnh báo trong tin; sửa phiếu mà giữ nguyên chuyến + vị trí thì không hỏi)
+    let canh = null;
+    if (!(old && normCb_(old.row[C['CB đi']] || old.row[C['CB đến']]) === normCb_(d.cb) && +old.row[C['Cầu']] === +d.cau)) {
+      try { canh = quetChuyen_(d); if (canh) canh = quetChuyen_(d, true); }                   // thấy sai → đọc lại ACDM mới nhất rồi mới hỏi
+      catch (e) { console.error('Quét chuyến bay: ' + e); canh = null; }                       // lỗi đọc ACDM → không chặn phiếu
+      if (canh && d.hoiSom && !d.xacNhanSom) return { ok: false, canXacNhan: true, error: canh.hoi, hoiEn: canh.hoiEn };
+    }
 
     const now = new Date();
     const id = newOrderId_(sh, now);
     const photo = d._photo || (d.anhThe ? savePhoto_(d.anhThe, id, d.hoTen) : 'Không ảnh – nhập tay');
-    const di = d.loaiChuyen !== 'Đến';
+    const di = d.loaiChuyen !== 'Đến', xn = d.xacNhanSom ? ' (người gửi đã xác nhận vẫn gửi)' : '';
     const o = {
       'Mã phiếu YC': id, 'Thời gian gửi': now, 'Số thẻ': d.soThe, 'Họ tên người yêu cầu': d.hoTen, 'Đơn vị (trên thẻ)': d.donVi,
       'Hạn thẻ': d.hanThe, 'Nguồn tên/số thẻ': d.nguon || 'Tự đọc', 'Vai trò': d.vaiTro, 'Điện thoại': d.sdt ? "'" + d.sdt : '',
@@ -404,7 +415,9 @@ function submit_(d) {
       'Chữ OCR': d.ocrText || '', 'Thiết bị': d.thietBi || '',
       'Loại chuyến': di ? 'Đi' : 'Đến', 'Route': d.route, 'Số ĐK tàu bay': d.soDK || '', 'Loại tàu bay': d.loaiTB || '',
       'Nguồn chuyến bay': d.nguonCB || 'Nhập tay', 'Thay thế cho': d.thayThe || '',
-      'Lịch sử': stamp_() + ' Tạo' + (d.thayThe ? ' (sửa ' + d.thayThe + (d.nguoiKhac ? ', người sửa khác người yêu cầu ban đầu ' + old.row[C['Số thẻ']] : '') + ')' : '') + ' – ' + d.soThe + ' ' + d.hoTen
+      'Lịch sử': stamp_() + ' Tạo' + (d.thayThe ? ' (sửa ' + d.thayThe + (d.nguoiKhac ? ', người sửa khác người yêu cầu ban đầu ' + old.row[C['Số thẻ']] : '') + ')' : '') + ' – ' + d.soThe + ' ' + d.hoTen +
+        (canh && canh.ghi ? ' · KIỂM TRA LẠI: ' + canh.ghi + xn : '') + (canh && canh.som ? '\n' + stamp_() + ' PHIẾU BÁO SỚM – TOBT ' + canh.som.tobt + ', ' + nhacCa_(canh.som.t, d) : '') +
+        (daCo.length ? '\n' + stamp_() + ' PHIẾU ĐÃ YÊU CẦU trước đó: ' + daCo.map(tomTat_).join('; ') : '')
     };
     [['dien', 'Điện'], ['nuoc', 'Nước'], ['khi', 'Khí']].forEach(([k, t]) => {
       if (!d[k]) return;
@@ -422,10 +435,112 @@ function submit_(d) {
       sh.getRange(old.r, C['Lý do (hủy/sửa/không TH)'] + 1).setValue('Sửa – thay thế bởi ' + id + (d.lyDo ? ': ' + d.lyDo : ''));
       log_(sh, old.r, 'Hủy do sửa → ' + id + ' – ' + d.soThe + ' ' + d.hoTen);
     }
-    sh.getRange(r, C['Zalo'] + 1).setValue(sendNoiBo_(msgOrder_(row, old ? old.row : null, d.lyDo, d.nguoiKhac)) ? 'OK' : 'LỖI');
+    sh.getRange(r, C['Zalo'] + 1).setValue(sendNoiBo_(msgOrder_(row, old ? old.row : null, d.lyDo, d.nguoiKhac,
+      canh || daCo.length ? m => {
+        const RB = ['b', DO];
+        daCo.forEach(r => m.line().add('🔁 PHIẾU ĐÃ YÊU CẦU: ' + tomTat_(r) + '. Lưu ý khi phục vụ, tránh trùng phiếu.', RB));
+        if (canh && canh.som) m.line().add('📌 PHIẾU BÁO SỚM – TOBT ' + canh.som.tobt + ' (còn ' + canh.som.con + '): ' + nhacCa_(canh.som.t, d), RB);
+        if (canh && canh.ghi) m.line().add('⚠️ KIỂM TRA LẠI: ' + canh.ghi + xn, RB);
+        m.line();
+      } : null)) ? 'OK' : 'LỖI');
     if (old) notifyHang_('✏️ ' + d.cb + ' · vị trí ' + pad2_(d.cau) + ': phiếu yêu cầu ' + old.row[0] + ' đã được SỬA thành ' + id);
     return { ok: true, orderId: id };
   } finally { lock.releaseLock(); }
+}
+
+const GIAO_CA = [8 * 60, 19 * 60 + 30];   // mốc giao ca Đội cầu (phút trong ngày): 08:00 và 19:30
+/** Mốc giao ca gần nhất tính tới thời điểm t (ms) */
+function dauCa_(t) {
+  const n = new Date(t), d0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), p = (t - d0) / 60e3;
+  const m = GIAO_CA.filter(x => x <= p).pop();
+  return m === undefined ? new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1).getTime() + GIAO_CA[1] * 60e3 : d0 + m * 60e3;
+}
+/** Câu nhắc ca phục vụ cho phiếu báo sớm. Giờ phục vụ = giờ mở cấp trên phiếu, không có thì TOBT − 60 phút */
+function nhacCa_(tobt, d) {
+  const tu = ['dien', 'khi'].map(k => d[k] && gioMs_(d[k].tu, parseD_(d.ngay))).filter(Boolean), pv = tu.length ? Math.min.apply(null, tu) : tobt - 3600e3;
+  const ca = dauCa_(pv);
+  return ca > Date.now() ? 'Trực Đội BÀN GIAO CA SAU (ca từ ' + Utilities.formatDate(new Date(ca), TZ, 'HH:mm dd/MM') + ') lưu ý để phục vụ' : 'phục vụ trong ca này, Trực Đội lưu ý theo dõi';
+}
+
+/** Phiếu r và phiếu đang gửi d có cùng chuyến không: cùng số hiệu + cùng ngày; hoặc lệch 1 ngày nhưng giờ phục vụ chồng nhau (chuyến sau 0h) */
+function cungChuyen_(r, d) {
+  if (normCb_(r[C['CB đi']] || r[C['CB đến']]) !== normCb_(d.cb)) return false;
+  const nr = parseD_(fmtD_(r[C['Ngày phục vụ']])), nd = parseD_(d.ngay);
+  if (fmtD_(nr) === fmtD_(nd)) return true;
+  if (!(Math.abs(nr - nd) <= 86400e3)) return false;
+  const g = khungGio_(r, nr), tu = [], den = [];
+  ['dien', 'khi'].forEach(k => { if (d[k]) { tu.push(gioMs_(d[k].tu, nd)); den.push(gioMs_(d[k].den, nd)); } });
+  return !!g && tu.length > 0 && Math.min.apply(null, tu) < g.den && Math.max.apply(null, den) > g.tu;
+}
+const gioGui_ = r => r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'HH:mm dd/MM') : String(r[1] || '');
+/** "CA261224-004 gửi 06:57 24/12, vị trí 18, Nước (Đã tiếp nhận – Đặng Hào Quang)" */
+function tomTat_(r) {
+  return r[0] + ' gửi ' + gioGui_(r) + ', vị trí ' + pad2_(r[C['Cầu']]) + ', ' + SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(x => x[1]).join(' + ') +
+    ' (' + r[C['Trạng thái']] + (r[C['NV được phân công']] ? ' – ' + r[C['NV được phân công']] : '') + ')';
+}
+/** Có người gửi lại phiếu cùng chuyến, cùng dịch vụ → nhắc CA4 + Trực Đội về phiếu cũ (mỗi phiếu cũ tối đa 1 tin / 30 phút) */
+function baoTrung_(r, d) {
+  const cache = CacheService.getScriptCache(), key = 'trung_' + r[0];
+  if (cache.get(key)) return;
+  const m = new ZMsg_(), B = ['b'];
+  m.add('🔁 PHIẾU ĐÃ YÊU CẦU · ' + normCb_(d.cb) + ' · ' + fmtD_(r[C['Ngày phục vụ']]), ['b', DO]);
+  m.line().add('Phiếu đã có: ' + tomTat_(r), B);
+  m.line().add('Vừa có người gửi lại cùng chuyến, cùng dịch vụ: ' + d.soThe + ' - ' + d.hoTen + '. Hệ thống KHÔNG tạo phiếu mới để tránh trùng.');
+  m.line().add(r[C['Trạng thái']] === 'Hoàn thành' ? '👉 Phiếu cũ đã hoàn thành – Trực Đội kiểm tra hãng có cần cấp thêm không.' : '👉 Lưu ý khi phục vụ theo phiếu ' + r[0] + '.', B);
+  sendNoiBo_(m);
+  cache.put(key, '1', 1800);
+}
+
+const GUI_SOM_GIO = 4;   // giờ: phiếu gửi sớm hơn TOBT quá mức này thì app hỏi lại
+/**
+ * Quét ACDM khi có phiếu: số hiệu có đúng ở vị trí cầu đã chọn và trong vòng GUI_SOM_GIO trước TOBT không.
+ * Trả null nếu khớp (hoặc ACDM không có dữ liệu ngày đó); không khớp → { ghi (sai chuyến/vị trí), som (gửi sớm), hoi, hoiEn }.
+ * Chuyến ĐẾN chỉ kiểm tra số hiệu + vị trí (ACDM_PBB không có giờ dự kiến đến).
+ */
+function quetChuyen_(d, docMoi) {
+  const di = d.loaiChuyen !== 'Đến', ngay = parseD_(d.ngay), cb = normCb_(d.cb), now = Date.now(), cau = +d.cau, H = 3600e3;
+  const ds = {};
+  [-1, 0, 1].forEach(k => {
+    const x = new Date(ngay.getFullYear(), ngay.getMonth(), ngay.getDate() + k);
+    ds[k] = allFlights_(x, docMoi).all.map(o => ({ o: o, d: x.getTime(), t: o.gioFull ? gioMs_(o.gioFull, x) : null }));
+  });
+  if (!ds[0].length) return null;                                                              // chưa có lịch bay ngày này → không đủ căn cứ
+  const cua = k => ds[k].filter(x => x.o.loai === (di ? 'Đi' : 'Đến') && normCb_(x.o.cb) === cb), dungVt = x => standNo_(x.o.cau) === cau;
+  const chon = l => l.find(dungVt) || l[0];
+  const f = di ? chon(cua(0).filter(x => !x.o.xong)) ||
+                 chon(cua(-1).filter(x => !x.o.xong && x.t !== null && x.t >= ngay.getTime())) ||       // chuyến hôm trước lùi sang sau 0h
+                 chon(cua(1).filter(x => !x.o.xong && x.t !== null && x.t < x.d + 6 * H)) ||            // chuyến 0h–6h nhưng chọn ngày hôm trước
+                 chon(cua(0))
+               : chon(cua(0)) || cua(-1).concat(cua(1)).find(dungVt);
+  const hm = t => Utilities.formatDate(new Date(t), TZ, 'HH:mm'), dm = t => Utilities.formatDate(new Date(t), TZ, 'dd/MM'), vt = pad2_(cau);
+  const loi = [], en = [], ghi = []; let som = null;
+  if (!f) {
+    loi.push('ACDM không có chuyến ' + cb + ' tại nhà ga T2 ngày ' + dm(ngay) + '.'); en.push('A-CDM has no flight ' + cb + ' at Terminal 2 on ' + dm(ngay) + '.');
+    ghi.push('ACDM không có chuyến ' + cb + ' tại T2 ngày ' + dm(ngay));
+  } else {
+    if (di && f.o.xong) {
+      const x = gioMs_(f.o.xong, new Date(f.d));
+      loi.push('Chuyến ' + cb + ' đã rời bến lúc ' + hm(x) + ' ngày ' + dm(x) + '.'); en.push('Flight ' + cb + ' already departed at ' + hm(x) + ' on ' + dm(x) + '.');
+      ghi.push('chuyến ' + cb + ' đã rời bến ' + hm(x) + ' ' + dm(x));
+    }
+    if (standNo_(f.o.cau) >= 0 && !dungVt(f)) {
+      loi.push('ACDM ghi chuyến ' + cb + ' ở vị trí ' + f.o.cau + ', phiếu chọn vị trí ' + vt + '.'); en.push('A-CDM shows flight ' + cb + ' at stand ' + f.o.cau + ', but stand ' + vt + ' was selected.');
+      ghi.push('ACDM ghi ' + cb + ' ở vị trí ' + f.o.cau + ', phiếu chọn ' + vt);
+    }
+    if (di && !f.o.xong && f.t !== null && f.t - now > GUI_SOM_GIO * H) {
+      const p = Math.round((f.t - now) / 60e3), con = Math.floor(p / 60) + ' giờ' + (p % 60 ? ' ' + (p % 60) + ' phút' : '');
+      loi.push('Chuyến ' + cb + ' ' + hm(f.t) + ' ngày ' + dm(f.t) + ' mới bay (còn ' + con + ').'); en.push('Flight ' + cb + ' departs at ' + hm(f.t) + ' on ' + dm(f.t) + ' (' + Math.floor(p / 60) + 'h' + pad2_(p % 60) + ' from now).');
+      som = { con: con, t: f.t, tobt: hm(f.t) + ' ' + dm(f.t) };
+    }
+  }
+  if (!loi.length) return null;
+  // gợi ý: chuyến đi cùng hãng tại vị trí đã chọn, bay trong vòng 4 giờ tới
+  const gan = di ? ds[0].concat(ds[1]).filter(x => x.o.loai === 'Đi' && !x.o.xong && x.t !== null && x.t > now && x.t - now <= GUI_SOM_GIO * H && dungVt(x) &&
+    normCb_(x.o.cb) !== cb && x.o.cb.slice(0, 2) === cb.slice(0, 2)).sort((a, b) => a.t - b.t)[0] : null;
+  if (gan) { loi.push('Tại vị trí ' + vt + ' có chuyến ' + gan.o.cb + ' bay lúc ' + hm(gan.t) + ' ngày ' + dm(gan.t) + '.'); en.push('At stand ' + vt + ', flight ' + gan.o.cb + ' departs at ' + hm(gan.t) + ' on ' + dm(gan.t) + '.'); }
+  return { ghi: ghi.join('; '), som: som,
+    hoi: loi.join('\n') + '\n\nĐề nghị kiểm tra lại thông tin chuyến bay.\nBấm Hủy để sửa lại, bấm OK nếu chắc chắn đúng và vẫn gửi.',
+    hoiEn: en.join('\n') + '\n\nPlease check the flight details.\nTap Cancel to correct, or OK to send anyway.' };
 }
 
 const nhapTay_ = d => d && d.nguon === 'Nhập tay (không ảnh)' && !d.anhThe;
@@ -915,6 +1030,13 @@ function banTinCuoiCa() {
   const quaGio = daTN.filter(r => { const h = hetGio(r); return h && h < now; });
   const dsTN = list => list.length ? ' → ' + list.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' (' + (r[C['NV được phân công']] || 'chưa ghi NV') + ')').join(', ') + (list.length > 10 ? ' (+' + (list.length - 10) + ' phiếu khác)' : '') : '';
   const ds = list => list.length ? ' → ' + list.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']])).join(', ') + (list.length > 10 ? ' (+' + (list.length - 10) + ' phiếu khác)' : '') : '';
+  // Phiếu báo sớm chưa phục vụ, chưa tới TOBT → bàn giao ca sau
+  const somCS = v.map(r => {
+    if (!r[0] || ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) < 0) return null;
+    const m = String(r[C['Lịch sử']]).match(/PHIẾU BÁO SỚM – TOBT (\d{2}):(\d{2}) (\d{2})\/(\d{2})/); if (!m) return null;
+    let t = new Date(now.getFullYear(), m[4] - 1, +m[3], +m[1], +m[2]); if (now - t > 180 * 864e5) t = new Date(now.getFullYear() + 1, m[4] - 1, +m[3], +m[1], +m[2]);
+    return t > now ? r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' vị trí ' + pad2_(r[C['Cầu']]) + ' TOBT ' + m[1] + ':' + m[2] + ' ' + m[3] + '/' + m[4] : null;
+  }).filter(Boolean);
   let erp = '';
   try {
     const t = doiKhopERP(), soNgay = Math.min(+(P_('ERP_SO_NGAY') || 7), Math.floor((now - ad) / 864e5) + 1);
@@ -928,6 +1050,7 @@ function banTinCuoiCa() {
     '• Chờ tiếp nhận của ca: ' + choCa.length + ds(choCa),
     '• Tồn từ ca trước chưa tiếp nhận: ' + choTon.length + ds(choTon),
     '• Đã tiếp nhận, chưa hoàn thành: ' + daTN.length + (quaGio.length ? ' – ⚠️ ' + quaGio.length + ' phiếu đã QUÁ GIỜ đóng cấp' + dsTN(quaGio) : ''),
+    somCS.length ? '• 📌 Phiếu BÁO SỚM bàn giao ca sau: ' + somCS.length + ' → ' + somCS.slice(0, 10).join(', ') : '',
     erp,
     '👉 Ca sau rà soát, cập nhật trạng thái trước khi bàn giao.'
   ].filter(String).join('\n'));
@@ -969,10 +1092,10 @@ function flights_(ngay, cau, loai) {
 }
 
 /** Toàn bộ chuyến bay T2 của 1 ngày từ nguồn đang dùng (sheet ACDM_PBB → API ACDM → sheet LICH_BAY_ACDM) */
-function allFlights_(d) {
+function allFlights_(d, docMoi) {
   let all = [], source = 'ACDM', warn = '';
   if (P_('FLIGHT_SHEET_ID')) {                       // ƯU TIÊN: sheet ACDM_PBB (nhanh, không gọi API nội bộ)
-    all = sheetFlights_(d); source = 'Sheet ACDM_PBB';
+    all = sheetFlights_(d, docMoi); source = 'Sheet ACDM_PBB';
   } else {
     if (P_('ACDM_URL')) {
       try { all = fetchAcdm_(d); }
@@ -1074,9 +1197,9 @@ function acdmHeaders_() {
  * Cột: A Ngày bay | B Đến/Đi | C Số hiệu | D Chặng | E REG | F Loại tàu | G Vị trí cầu | H Nhà ga | I AIBT | J AOBT | K Khóa | L TOBT
  * Chỉ lấy nhà ga T2. Nếu chưa khai báo FLIGHT_SHEET_ID → dùng sheet LICH_BAY_ACDM trong file Order.
  */
-function sheetFlights_(d) {
+function sheetFlights_(d, docMoi) {                 // docMoi = true: bỏ bộ nhớ tạm 2 phút, đọc thẳng sheet
   const want = Utilities.formatDate(d, TZ, 'yyyy-MM-dd');
-  const key = 'fl_' + want, cache = CacheService.getScriptCache(), hit = cache.get(key);
+  const key = 'fl2_' + want, cache = CacheService.getScriptCache(), hit = docMoi ? null : cache.get(key);
   if (hit) return JSON.parse(hit);
   let list = [];
   const fid = P_('FLIGHT_SHEET_ID');
@@ -1092,7 +1215,8 @@ function sheetFlights_(d) {
         const t = den ? full(r[8]) : (full(r[11]) || full(r[9]));        // Đến: AIBT · Đi: TOBT (hoặc AOBT)
         const cb = String(r[2]).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         return { loai: den ? 'Đến' : 'Đi', cb: cb, route: String(r[3]).trim(), gio: t ? t.slice(11, 16) : '', gioFull: t,
-                 cau: String(r[6]).trim(), soDK: String(r[4]).trim(), loaiTB: String(r[5]).trim(), hang: cb.slice(0, 2) };
+                 cau: String(r[6]).trim(), soDK: String(r[4]).trim(), loaiTB: String(r[5]).trim(), hang: cb.slice(0, 2),
+                 ngayBay: want, xong: full(den ? r[8] : r[9]) };         // xong = giờ thực tế: Đến AIBT · Đi AOBT (trống = chưa vào/rời bến)
       });
   } else {
     const sh = SpreadsheetApp.openById(P_('SHEET_ID')).getSheetByName(SHEET_FL);
@@ -1394,7 +1518,130 @@ function columnLetter_(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; 
  *  - vị trí mới là cầu T2 → phiếu TỰ CHUYỂN sang vị trí mới, chọn lại thiết bị GPU/PCA tại vị trí mới, ghi lịch sử,
  *    báo CA4 + Trực Đội (kèm link tiếp nhận nếu phiếu chưa tiếp nhận) và báo nhóm hãng (không kèm link nội bộ);
  *  - vị trí mới không có cầu (vị trí xa / T1) → GIỮ phiếu, báo 1 lần để Trực Đội liên hệ hãng xử lý.
+ * v11 (24/12/2026): TRƯỚC KHI hủy phiếu phải KIỂM TRA LẠI trên ACDM (kiemTraViTri_):
+ *  - tìm đúng chuyến theo GIỜ PHỤC VỤ trên phiếu (xét cả ngày bay hôm trước / hôm sau), bỏ chuyến đã rời bến trước khi gửi phiếu;
+ *  - đọc lại dữ liệu ACDM mới nhất và kiểm tra vị trí mới có tàu khác đang chiếm không;
+ *  - không đúng / vị trí mới đang có tàu → GIỮ NGUYÊN phiếu, báo "PHIẾU BÁO ẢO" / "CHƯA XÁC MINH" 1 lần cho CA4 + Trực Đội (không báo nhóm hãng).
+ *  Lưu ý: đây KHÔNG phải trạng thái "Báo ảo" của phiếu – không tính lỗi cho thẻ người yêu cầu.
  */
+
+const GIO_KHOP_TOI_DA = 8;   // giờ: chuyến bay lệch giờ phục vụ trên phiếu quá mức này thì không coi là chuyến của phiếu
+
+/** Ô thời gian ("dd/MM/yyyy HH:mm", "yyyy-MM-ddTHH:mm", "HH:mm" hoặc Date) → mili giây; null nếu không đọc được */
+function gioMs_(v, ngay) {
+  const goc = parseD_(fmtD_(ngay)).getTime(), gan = t => Math.abs(t - goc) <= 3 * 86400e3;
+  if (v instanceof Date) {
+    if (gan(v.getTime())) return v.getTime();
+    const x = new Date(v.getFullYear(), v.getDate() - 1, v.getMonth() + 1, v.getHours(), v.getMinutes());   // Sheet tự đảo ngày/tháng
+    return gan(x.getTime()) ? x.getTime() : null;
+  }
+  let m = String(v || '').match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{1,2}):(\d{2})/);
+  if (m) return new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]).getTime();
+  m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime();
+  m = String(v || '').match(/^(\d{1,2}):(\d{2})/);
+  return m ? goc + (+m[1] * 60 + +m[2]) * 60e3 : null;
+}
+
+/** Khung giờ phục vụ của phiếu: { tu, den } (mili giây) hoặc null */
+function khungGio_(r, ngay) {
+  const tu = [], den = [];
+  SVC_LIST.forEach(([k, t]) => {
+    if (!r[C[t + ' - loại']]) return;
+    const a = gioMs_(r[C[t + ' - từ']], ngay), b = gioMs_(r[C[t + ' - đến']], ngay);
+    if (a !== null) tu.push(a); if (b !== null) den.push(b);
+  });
+  if (!tu.length && !den.length) return null;
+  const x = tu.length ? Math.min.apply(null, tu) : Math.min.apply(null, den), y = den.length ? Math.max.apply(null, den) : Math.max.apply(null, tu);
+  return { tu: x, den: Math.max(x, y) };
+}
+
+/** Tìm ĐÚNG chuyến bay của phiếu trên ACDM. lay(ngày) → danh sách chuyến. Trả { f } hoặc { lyDo } */
+function timChuyenPhieu_(r, loai, cb, ngay, lay) {
+  const g = khungGio_(r, ngay), gui = r[1] instanceof Date ? r[1].getTime() : null;
+  let ds = [];
+  [-1, 0, 1].forEach(k => {
+    const d = new Date(ngay.getFullYear(), ngay.getMonth(), ngay.getDate() + k);
+    lay(d).forEach(f => { if (f.loai === loai && f.cb === cb) ds.push({ f: f, d: d.getTime(), t: f.gioFull ? gioMs_(f.gioFull, d) : null, x: f.xong ? gioMs_(f.xong, d) : null }); });
+  });
+  if (loai === 'Đi') ds = ds.filter(o => !(o.x !== null && gui !== null && o.x < gui));        // đã rời bến trước khi gửi phiếu → không phải chuyến này
+  if (!ds.length) return { lyDo: 'không thấy chuyến ' + cb + ' chưa khai thác trên ACDM' };
+  if (!g) {                                                                                     // phiếu không có giờ → dùng ngày bay ghi trên phiếu
+    const cung = ds.filter(o => o.d === ngay.getTime());
+    if (cung.length === 1) return { f: cung[0].f };
+    const gan = gui === null ? [] : ds.filter(o => o.t !== null && Math.abs(o.t - gui) <= GIO_KHOP_TOI_DA * 3600e3).sort((a, b) => Math.abs(a.t - gui) - Math.abs(b.t - gui));
+    return gan.length ? { f: gan[0].f } : { lyDo: 'phiếu không ghi giờ, không xác định được chuyến' };   // không có → chuyến gần giờ gửi phiếu nhất
+  }
+  const moc = loai === 'Đi' ? g.den : g.tu, max = GIO_KHOP_TOI_DA * 3600e3;                     // Đi: so TOBT với giờ kết thúc; Đến: so AIBT với giờ bắt đầu
+  const coGio = ds.filter(o => o.t !== null && Math.abs(o.t - moc) <= max).sort((a, b) => Math.abs(a.t - moc) - Math.abs(b.t - moc));
+  if (coGio.length) return { f: coGio[0].f };
+  const chua = ds.filter(o => o.t === null), ngayMoc = parseD_(fmtD_(new Date(moc))).getTime(); // chuyến đến chưa có AIBT: theo ngày của giờ phục vụ
+  const dung = chua.filter(o => o.d === ngayMoc);
+  if (dung.length !== 1) return { lyDo: 'không có chuyến ' + cb + ' khớp giờ phục vụ trên phiếu' };
+  const phutNgay = (moc - ngayMoc) / 60e3, ke = chua.filter(o => o !== dung[0] && standNo_(o.f.cau) !== standNo_(dung[0].f.cau) &&
+    ((phutNgay < 180 && o.d < ngayMoc) || (phutNgay > 1260 && o.d > ngayMoc)));                 // sát 0h mà ngày kề cũng có chuyến chưa vào bến, khác vị trí
+  return ke.length ? { lyDo: 'giờ phục vụ sát 0h, có 2 chuyến ' + cb + ' chưa vào bến' } : { f: dung[0].f };
+}
+
+/**
+ * Vị trí mới có trống tàu không? Chỉ xét tàu KHÁC chưa rời bến, TOBT không quá 3 giờ trước (tránh chuyến ACDM quên ghi AOBT).
+ * { x, dang:true }  tàu đang đỗ (lần vào bến gần nhất của tàu là tại vị trí đó, chưa có AOBT sau đó)
+ * { x, dang:false } chưa thấy tàu vào bến nhưng lịch rời bến nằm trong khung phục vụ của phiếu
+ */
+function tauChiem_(f, r, ngay, lay) {
+  const g = khungGio_(r, ngay), vt = s => String(s || '').trim().toUpperCase().replace(/^0+/, ''), now = Date.now();
+  const tai = [], den = {}, roi = {}; let lich = null;
+  [-1, 0, 1].forEach(k => {
+    const d = new Date(ngay.getFullYear(), ngay.getMonth(), ngay.getDate() + k);
+    lay(d).forEach(x => {
+      if (!x.soDK || x.soDK === f.soDK || x.cb === f.cb) return;
+      const h = x.xong ? gioMs_(x.xong, d) : null;
+      if (x.loai === 'Đến') { if (h !== null && h > (den[x.soDK] || { h: 0 }).h) den[x.soDK] = { h: h, cau: vt(x.cau) }; return; }   // lần vào bến gần nhất
+      if (h !== null) { roi[x.soDK] = Math.max(roi[x.soDK] || 0, h); return; }                                                    // lần rời bến gần nhất
+      if (vt(x.cau) !== vt(f.cau)) return;
+      const t = x.gioFull ? gioMs_(x.gioFull, d) : null;
+      if (t !== null && t > now - 3 * 3600e3) tai.push({ x: x, t: t });
+    });
+  });
+  tai.sort((a, b) => a.t - b.t);
+  const dang = tai.find(o => { const v = den[o.x.soDK]; return v && v.cau === vt(f.cau) && v.h > (roi[o.x.soDK] || 0); });   // đã vào bến này và chưa rời đi
+  if (dang) return { x: dang.x, dang: true };
+  if (g) lich = tai.find(o => o.t > g.tu + 15 * 60e3 && o.t < g.den + 30 * 60e3);
+  return lich ? { x: lich.x, dang: false } : null;
+}
+
+/**
+ * KIỂM TRA LẠI VỊ TRÍ TRÊN ACDM trước khi hủy / chuyển phiếu. Trả về:
+ *  { kq:'giu' }              vị trí phiếu đúng, không có gì để báo
+ *  { kq:'doi', f }           ACDM đổi thật (đã đọc lại dữ liệu mới nhất)
+ *  { kq:'ao', sai, lyDo }    báo ảo: chuyến của phiếu vẫn ở vị trí cũ, hoặc vị trí mới đang có tàu khác
+ *  { kq:'nghi', sai, lyDo }  chưa xác minh được → giữ phiếu, Trực Đội kiểm tra
+ */
+function kiemTraViTri_(r, loai, cb, ngay, lay, layMoi) {
+  const cu = +r[C['Cầu']], khac = f => f && standNo_(f.cau) >= 0 && standNo_(f.cau) !== cu;
+  const tho = lay(ngay).find(x => x.loai === loai && x.cb === cb), k1 = timChuyenPhieu_(r, loai, cb, ngay, lay);
+  if (!khac(tho) && !khac(k1.f)) return { kq: 'giu' };
+  const k2 = timChuyenPhieu_(r, loai, cb, ngay, layMoi), sai = khac(k1.f) ? k1.f : tho;          // đọc lại ACDM lần 2
+  if (!k2.f) return { kq: 'nghi', sai: sai, lyDo: k2.lyDo };
+  const f = k2.f, mo = x => x.cb + ' ngày bay ' + String(x.ngayBay || '').split('-').reverse().join('/') + (x.soDK ? ' (' + x.soDK + ')' : '');
+  if (standNo_(f.cau) < 0) return { kq: 'nghi', sai: sai, lyDo: 'ACDM chưa có vị trí đỗ của ' + mo(f) };
+  if (!khac(f)) return { kq: 'ao', f: f, sai: sai, lyDo: 'ACDM: ' + mo(f) + ' vẫn ở vị trí ' + pad2_(cu) +
+    (sai.ngayBay && sai.ngayBay !== f.ngayBay ? '; vị trí ' + sai.cau + ' là của chuyến ' + mo(sai) + (sai.xong ? ', ' + (loai === 'Đi' ? 'đã rời bến ' : 'đã vào bến ') + sai.xong.slice(11, 16) : '') : '') };
+  const ch = tauChiem_(f, r, ngay, layMoi);
+  if (ch) return { kq: ch.dang ? 'ao' : 'nghi', sai: f, chiem: true, lyDo: 'vị trí ' + f.cau + (ch.dang ? ' đang có tàu ' : ' trên ACDM có lịch của ') + ch.x.cb + ' (' + ch.x.soDK + (ch.x.gio ? ', TOBT ' + ch.x.gio : '') + ')' };
+  return { kq: 'doi', f: f };
+}
+
+/** Tin báo CA4 + Trực Đội: tin đổi vị trí không đúng / chưa xác minh – phiếu giữ nguyên */
+function msgBaoAo_(r, cb, cu, x) {
+  const m = new ZMsg_(), B = ['b'], ao = x.kq === 'ao';
+  m.add((ao ? '🚫 PHIẾU BÁO ẢO' : '❓ CHƯA XÁC MINH ĐỔI VỊ TRÍ') + ' · ' + cb + ' · ' + pad2_(cu) + ' → ' + x.sai.cau, ['b', DO]);
+  m.line().add('Phiếu ' + r[0] + ' GIỮ NGUYÊN tại vị trí ' + pad2_(cu) + ' (' + r[C['Trạng thái']] + ')', B);
+  m.line().add('Lý do: ' + x.lyDo);
+  m.line().add(ao && !x.chiem ? '👉 Tiếp tục phục vụ tại vị trí ' + pad2_(cu) + ', không cần thao tác.' : '👉 Trực Đội kiểm tra lại vị trí đỗ trên ACDM trước khi phục vụ.', B);
+  if (x.chiem) m.line().add('Hệ thống kiểm tra lại mỗi 5 phút: vị trí ' + x.sai.cau + ' trống và ACDM vẫn ghi ' + x.sai.cau + ' thì phiếu tự chuyển.');
+  return m;
+}
 
 function caiDatDongBoViTri() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dongBoViTriACDM').forEach(t => ScriptApp.deleteTrigger(t));
@@ -1427,6 +1674,7 @@ function dongBoViTriACDM() {
     const v = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
     const today = parseD_(fmtD_(new Date())), dayMs = 86400e3, flCache = {};
     const flOf = d => { const key = fmtD_(d); if (!flCache[key]) { try { flCache[key] = allFlights_(d).all; } catch (e) { console.error(e); flCache[key] = []; } } return flCache[key]; };
+    const moiCache = {}, flMoi = d => { const key = fmtD_(d); if (!moiCache[key]) moiCache[key] = allFlights_(d, true).all; return moiCache[key]; };   // đọc lại, bỏ bộ nhớ tạm
     let doi = 0;
     v.forEach((r, i) => {
       if (['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) < 0) return;
@@ -1435,11 +1683,17 @@ function dongBoViTriACDM() {
       const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi');
       const cb = String(loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']]).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       if (!cb) return;
-      const f = flOf(ngay).find(x => x.loai === loai && x.cb === cb);
-      if (!f) return;
-      const moi = standNo_(f.cau), cu = +r[C['Cầu']];
-      if (moi < 0 || moi === cu) return;
-      const row = i + 2, gio = Utilities.formatDate(new Date(), TZ, 'HH:mm');
+      const cu = +r[C['Cầu']], row = i + 2, gio = Utilities.formatDate(new Date(), TZ, 'HH:mm');
+      let kt; try { kt = kiemTraViTri_(r, loai, cb, parseD_(fmtD_(ngay)), flOf, flMoi); } catch (e) { console.error('Kiểm tra vị trí ' + r[0] + ': ' + e); return; }   // lỗi đọc ACDM → giữ phiếu
+      if (kt.kq === 'giu') return;
+      if (kt.kq !== 'doi') {                                             // v11: báo ảo / chưa xác minh → GIỮ phiếu, báo 1 lần
+        const dau = (kt.kq === 'ao' ? 'PHIẾU BÁO ẢO ' : 'CHƯA XÁC MINH ') + pad2_(cu) + ' → ' + kt.sai.cau;
+        if (String(r[C['Lịch sử']]).indexOf(dau) >= 0) return;
+        log_(sh, row, dau + ' – giữ phiếu: ' + kt.lyDo);
+        sendNoiBo_(msgBaoAo_(r, cb, cu, kt));
+        return;
+      }
+      const f = kt.f, moi = standNo_(f.cau);
       if (CAU_T2.indexOf(moi) < 0) {                                     // ra vị trí không có cầu → giữ phiếu, báo 1 lần
         const ghi = 'Ngoài cầu ' + f.cau;
         if (String(r[C['ACDM đổi vị trí']]).indexOf(ghi) >= 0) return;
