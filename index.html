@@ -719,8 +719,8 @@ async function openTn(){
   setNvDs(meta.nvList); dangTruc=meta.dangTruc||[]; buildPick(); $("tnBox").style.display="block";
   const mo=os.filter(o=>o.trangThai==="Chờ tiếp nhận"||(tc&&o.trangThai==="Đã tiếp nhận"));
   $("tnTitle").textContent=tc?"❌ Từ chối phiếu yêu cầu":(ids.length>1?"📥 Tiếp nhận "+mo.length+" phiếu yêu cầu":"📥 Phiếu yêu cầu cần tiếp nhận");
-  $("tnCard").innerHTML=os.map(o=>renderCard(o,"view")+(o._canh.length?`<div class="hint" style="color:#c62828">${o._canh.map(x=>"⚠️ "+x).join("<br>")}</div>`:"")
-    +(mo.includes(o)?"":`<div class="hint">Phiếu ${o.id} đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}.</div>`)).join("");
+  $("tnCard").innerHTML=os.map(o=>renderCard(o,!tc&&o.trangThai==="Đã tiếp nhận"?"staff":"view")+(o._canh.length?`<div class="hint" style="color:#c62828">${o._canh.map(x=>"⚠️ "+x).join("<br>")}</div>`:"")
+    +(mo.includes(o)?"":`<div class="hint">Phiếu ${o.id} đang "<b>${o.trangThai}</b>"${o.nv?" – NV: "+o.nv:""}${!tc&&o.trangThai==="Đã tiếp nhận"?" – dùng nút 🏁 Hoàn thành hoặc HỦY PHIẾU ngay trên phiếu.":"."}</div>`)).join("");
   const can=mo.length>0;
   $("tnBtn").style.display=can?"flex":"none"; $("tdWrap").style.display=can&&!tc?"block":"none";
   $("pcWrap").style.display=can&&!tc?"block":"none"; $("lyWrap").style.display=can&&tc?"block":"none";
@@ -733,7 +733,10 @@ async function openTn(){
     if(tc&&!confirm("Từ chối và HỦY phiếu "+mo.map(o=>o.id).join(", ")+"?\nBOT sẽ báo nhóm hãng lý do để hãng gửi lại phiếu đúng.\n(Cần Trực Đội / người được ủy quyền xác thực PIN)")) return;
     let ok=0;
     for(const o of mo){ const x=await setStatus(o.id,tc?"Không thực hiện":"Đã tiếp nhận",tc?{nv:td,lyDo:"Từ chối: "+ly}:{nv:td,phanCong:$("pcName").value.trim()}); if(x&&x.ok) ok++; }
-    if(ok){ toast((tc?"Đã từ chối ":"Đã tiếp nhận ")+ok+"/"+mo.length+" phiếu","#2e7d32"); $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; tcId=""; }
+    if(ok){ toast((tc?"Đã từ chối ":"Đã tiếp nhận ")+ok+"/"+mo.length+" phiếu","#2e7d32");
+      if(tc){ $("tnBox").style.display="none"; history.replaceState(null,"",location.pathname); tnId=""; tcId=""; }
+      else openTn();   // giữ khung mở: phiếu vừa tiếp nhận hiện luôn nút 🏁 Hoàn thành / HỦY PHIẾU
+    }
   };
   window.scrollTo(0,0);
 }
@@ -772,6 +775,7 @@ function tiepNhan(id){ tnId=id; openTn(); }
 function drawStaff(){ uqInfo(); const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
   $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có phiếu.</div>'; }
 $("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
+function lamMoiTn(id){ if($("tnBox").style.display==="block"&&(tnId||"").split(",").includes(id)) setTimeout(openTn,300); }
 /* v20: Hủy phiếu / Từ chối / Báo ảo cần Trực Đội hoặc người được ủy quyền xác thực PIN (máy nhớ 6 giờ) */
 const UQKEY="uqTok_v1", UQ_TT=["Không thực hiện","Báo ảo"];
 const uqPhien=()=>{ const t=ls(UQKEY); return t&&t.tok&&Date.now()-t.t<6*3600e3?t:null; };
@@ -804,7 +808,7 @@ async function setStatusUQ(id,st,extra){
   return {ok:false};
 }
 async function setStatus(id,st,extra){
-  if(ONLINE&&UQ_TT.includes(st)) return setStatusUQ(id,st,extra);
+  if(ONLINE&&UQ_TT.includes(st)){ const r=await setStatusUQ(id,st,extra); lamMoiTn(id); return r; }
   if(!ONLINE){ ls(DKEY,(ls(DKEY)||[]).map(o=>o.id===id?Object.assign(o,{trangThai:st,nv:$("nvName").value},extra&&extra.lyDo?{lyDo:extra.lyDo}:{}):o)); staffItems=ls(DKEY); return drawStaff(); }
   if(ONLINE&&!(extra&&extra.nv)&&needName()) return {ok:false};
   const r=await api(Object.assign({action:"confirm",k:stKey(),orderId:id,nv:$("nvName").value,status:st},extra||{}));
@@ -822,7 +826,7 @@ function closeOrder(id){
 function doneOrder(id){
   const o=staffItems.find(x=>x.id===id);
   if(!confirm("Xác nhận ĐÃ CẤP XONG phiếu "+id+(o?" ("+(o.cbDi||o.cbDen)+")":"")+"?\n\nLưu ý: nhập bản ghi cấp THỰC TẾ vào ERP như thường lệ – hệ thống tự đối khớp ERP với phiếu.")) return;
-  setStatus(id,"Hoàn thành");
+  setStatus(id,"Hoàn thành").then(()=>lamMoiTn(id));
 }
 let ttId=null;
 function openThucTe(id){
