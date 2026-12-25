@@ -443,6 +443,16 @@ function submit_(d) {
       sh.getRange(old.r, C['Lý do (hủy/sửa/không TH)'] + 1).setValue('Sửa – thay thế bởi ' + id + (d.lyDo ? ': ' + d.lyDo : ''));
       log_(sh, old.r, 'Hủy do sửa → ' + id + ' – ' + d.soThe + ' ' + d.hoTen);
     }
+    // v22: phiếu gửi sớm → XẾP HÀNG ĐỢI, đến giờ hẹn (TOBT − HANG_DOI_GIO giờ) BOT mới báo Đội Cầu; phiếu sửa thì báo ngay
+    let hen = 0;
+    if (!old) { try { hen = henBao_(row, ctxKT_([])); } catch (e) { console.error('Hẹn báo: ' + e); hen = 0; } }
+    if (hen > now.getTime() + 5 * 60e3) {
+      const hd = docHD_(); hd[id] = { hen: hen, tb: 0 }; ghiHD_(hd);
+      const gh = Utilities.formatDate(new Date(hen), TZ, 'HH:mm dd/MM');
+      sh.getRange(r, C['Zalo'] + 1).setValue('HẸN ' + gh);
+      log_(sh, r, 'XẾP HÀNG ĐỢI – BOT báo Đội Cầu lúc ' + gh + (canh && canh.ghi ? ' · KIỂM TRA LẠI: ' + canh.ghi : ''));
+      return { ok: true, orderId: id, henBao: gh, henPhut: Math.round(hangDoiGio_() * 60) };
+    }
     sh.getRange(r, C['Zalo'] + 1).setValue(sendNoiBo_(msgOrder_(row, old ? old.row : null, d.lyDo, d.nguoiKhac,
       canh || daCo.length ? m => {
         const RB = ['b', DO];
@@ -535,13 +545,21 @@ function quetChuyen_(d, docMoi) {
       loi.push('ACDM ghi chuyến ' + cb + ' ở vị trí ' + f.o.cau + ', phiếu chọn vị trí ' + vt + '.'); en.push('A-CDM shows flight ' + cb + ' at stand ' + f.o.cau + ', but stand ' + vt + ' was selected.');
       ghi.push('ACDM ghi ' + cb + ' ở vị trí ' + f.o.cau + ', phiếu chọn ' + vt);
     }
-    if (di && !f.o.xong && f.t !== null && f.t - now > GUI_SOM_GIO * H) {
+    if (di && !f.o.xong && f.t !== null && f.t - now > hangDoiGio_() * H) {                  // v23: gửi sớm hơn TOBT quá 120 phút → cảnh báo người gửi
       const p = Math.round((f.t - now) / 60e3), con = Math.floor(p / 60) + ' giờ' + (p % 60 ? ' ' + (p % 60) + ' phút' : '');
-      loi.push('Chuyến ' + cb + ' ' + hm(f.t) + ' ngày ' + dm(f.t) + ' mới bay (còn ' + con + ').'); en.push('Flight ' + cb + ' departs at ' + hm(f.t) + ' on ' + dm(f.t) + ' (' + Math.floor(p / 60) + 'h' + pad2_(p % 60) + ' from now).');
-      som = { con: con, t: f.t, tobt: hm(f.t) + ' ' + dm(f.t) };
+      som = { con: con, t: f.t, tobt: hm(f.t) + ' ' + dm(f.t), bao: hm(f.t - hangDoiGio_() * H) + ' ' + dm(f.t - hangDoiGio_() * H), p: p };
     }
   }
-  if (!loi.length) return null;
+  if (!loi.length && !som) return null;
+  if (!loi.length) {                                                                            // chỉ gửi sớm → cảnh báo, phiếu xếp hàng đợi
+    const ph = Math.round(hangDoiGio_() * 60);
+    return { ghi: '', som: som,
+      hoi: '⏰ PHIẾU GỬI SỚM: chuyến ' + cb + ' bay lúc ' + som.tobt + ' (còn ' + som.con + ').\n\nPhiếu sẽ được ghi nhận và XẾP HÀNG ĐỢI; Đội Cầu hành khách nhận phiếu lúc ' + som.bao +
+        ' (' + ph + ' phút trước TOBT).\n\nBấm OK để gửi, bấm Hủy để sửa lại.',
+      hoiEn: '⏰ EARLY REQUEST: flight ' + cb + ' departs at ' + som.tobt + ' (' + Math.floor(som.p / 60) + 'h' + pad2_(som.p % 60) + ' from now).\n\nThe request will be recorded and QUEUED; the boarding bridge team will receive it at ' +
+        som.bao + ' (' + ph + ' minutes before TOBT).\n\nTap OK to send, or Cancel to edit.' };
+  }
+  if (som) { loi.push('⏰ Gửi sớm: chuyến bay lúc ' + som.tobt + ' (còn ' + som.con + ') – phiếu sẽ xếp hàng đợi tới ' + som.bao + '.'); en.push('⏰ Early: departs at ' + som.tobt + ' – the request will be queued until ' + som.bao + '.'); }
   // gợi ý: chuyến đi cùng hãng tại vị trí đã chọn, bay trong vòng 4 giờ tới
   const gan = di ? ds[0].concat(ds[1]).filter(x => x.o.loai === 'Đi' && !x.o.xong && x.t !== null && x.t > now && x.t - now <= GUI_SOM_GIO * H && dungVt(x) &&
     normCb_(x.o.cb) !== cb && x.o.cb.slice(0, 2) === cb.slice(0, 2)).sort((a, b) => a.t - b.t)[0] : null;
@@ -1029,7 +1047,8 @@ function banTinCuoiCa() {
   const v = sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues();
   const now = new Date(), from = new Date(now - 12 * 3600e3), ad = ngayApDung_();
   const ca = v.filter(r => r[1] instanceof Date && r[1] >= from && r[1] >= ad && r[C['Trạng thái']] !== 'Hủy');
-  const cho = v.filter(r => r[0] && r[C['Trạng thái']] === 'Chờ tiếp nhận');
+  const hdBT = docHD_(), henBT = v.filter(r => r[0] && r[C['Trạng thái']] === 'Chờ tiếp nhận' && hdBT[r[0]]);
+  const cho = v.filter(r => r[0] && r[C['Trạng thái']] === 'Chờ tiếp nhận' && !hdBT[r[0]]);
   const choCa = cho.filter(r => r[1] instanceof Date && r[1] >= from), choTon = cho.filter(r => !(r[1] instanceof Date && r[1] >= from));
   const cnt = k => ca.filter(r => r[C[k]]).length;
   const byHang = {}; ca.forEach(r => { const h = r[C['Hãng']] || '?'; byHang[h] = (byHang[h] || 0) + 1; });
@@ -1063,6 +1082,8 @@ function banTinCuoiCa() {
     '• Tồn từ ca trước chưa tiếp nhận: ' + choTon.length + ds(choTon),
     '• Đã tiếp nhận, chưa hoàn thành: ' + daTN.length + (quaGio.length ? ' – ⚠️ ' + quaGio.length + ' phiếu đã QUÁ GIỜ đóng cấp' + dsTN(quaGio) : ''),
     somCS.length ? '• 📌 Phiếu BÁO SỚM bàn giao ca sau: ' + somCS.length + ' → ' + somCS.slice(0, 10).join(', ') : '',
+    henBT.length ? '• ⏳ Đang hẹn báo (chưa đến giờ, BOT tự chuyển): ' + henBT.length + ' → ' + henBT.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' lúc ' +
+      Utilities.formatDate(new Date(hdBT[r[0]].hen), TZ, 'HH:mm dd/MM')).join(', ') + (henBT.length > 10 ? ' (+' + (henBT.length - 10) + ')' : '') : '',
     erp,
     '👉 Ca sau rà soát, cập nhật trạng thái trước khi bàn giao.'
   ].filter(String).join('\n'));
@@ -1752,6 +1773,7 @@ function dongBoViTriACDM() {
     });
     if (doi) console.log('ACDM đổi vị trí: ' + doi + ' phiếu');
   } finally { lock.releaseLock(); }
+  try { hangDoi_(); } catch (e) { console.error('Hàng đợi phiếu báo sớm: ' + e); }
   try { nhacXacNhan_(); } catch (e) { console.error(e); }
   try { kiemTraLo_(); } catch (e) { console.error('Kiểm tra lô phiếu: ' + e); }
 }
@@ -1766,12 +1788,13 @@ function nhacXacNhan_() {
   const from = Math.max(2, last - 600), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
   const props = PropertiesService.getScriptProperties(), phut = Number(P_('NHAC_XN_PHUT') || 5);
   let dem = {}; try { dem = JSON.parse(P_('NHAC_XN') || '{}'); } catch (e) { }
-  const moi = {}, now = Date.now(), homQua = parseD_(fmtD_(new Date())).getTime() - 86400e3;
+  const moi = {}, now = Date.now(), homQua = parseD_(fmtD_(new Date())).getTime() - 86400e3, hd = docHD_(), goc = docGoc_();
   v.forEach(r => {
-    if (r[C['Trạng thái']] !== 'Chờ tiếp nhận' || !(r[1] instanceof Date)) return;
+    if (r[C['Trạng thái']] !== 'Chờ tiếp nhận' || !(r[1] instanceof Date) || hd[r[0]]) return;   // v22: phiếu đang hẹn báo – chưa nhắc
+    const tGui = goc[r[0]] || r[1].getTime();
     const ngay = r[C['Ngày phục vụ']] instanceof Date ? r[C['Ngày phục vụ']] : parseD_(String(r[C['Ngày phục vụ']]));
     if (ngay && !isNaN(ngay) && parseD_(fmtD_(ngay)).getTime() < homQua) return;
-    if (now - r[1].getTime() < phut * 60e3 - 30e3) { if (dem[r[0]]) moi[r[0]] = dem[r[0]]; return; }
+    if (now - tGui < phut * 60e3 - 30e3) { if (dem[r[0]]) moi[r[0]] = dem[r[0]]; return; }
     const n = (dem[r[0]] || 0) + 1; moi[r[0]] = n;
     sendNoiBo_(msgNhac_(r, n));
   });
@@ -1883,28 +1906,38 @@ function kiemTraPhieu_(r, ctx) {
 }
 
 function msgKiemTra_(tieuDe, phu, rows, ctx) {
-  const m = new ZMsg_(), B = ['b'], RB = ['b', DO], key = staffKey_(), url = appUrl_(), H = 3600e3;
+  const B = ['b'], RB = ['b', DO], key = staffKey_(), url = appUrl_(), MOI_TIN = 4;      // BOT cắt tin ở 2.000 ký tự → tối đa 4 phiếu cảnh báo / tin
   const kq = rows.map(r => ({ r: r, loi: kiemTraPhieu_(r, ctx) }));
   const loi = kq.filter(x => x.loi.length), sach = kq.filter(x => !x.loi.length && x.r[C['Trạng thái']] === 'Chờ tiếp nhận');
   const cho = rows.filter(r => r[C['Trạng thái']] === 'Chờ tiếp nhận').length;
   const dv = r => SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']]).join(', ');
   const gioPhieu = r => { const g = khungGio_(r, ngayPhieu_(r)); return g ? Utilities.formatDate(new Date(g.tu), TZ, 'HH:mm') : ''; };
-  m.add('🔎 ' + tieuDe, RB);
-  if (phu) m.line().add(phu);
-  m.line().add('Tổng ' + rows.length + ' phiếu (' + cho + ' chờ tiếp nhận) · ', B).add('⚠️ ' + loi.length + ' phiếu cần kiểm tra', loi.length ? RB : B);
-  loi.slice(0, 12).forEach((x, i) => {
-    const r = x.r, vt = pad2_(r[C['Cầu']]);
-    m.line().line().add((i + 1) + '. ' + r[0] + ' · ' + cbPhieu_(r).cb + ' · vị trí ' + vt + ' · ' + gioPhieu(r) + ' · ' + dv(r) + ' (' + r[C['Trạng thái']] + ')', B);
-    x.loi.forEach(l => m.line().add('   ⚠️ ' + l, ['b', DO]));
-    if (r[C['Trạng thái']] === 'Chờ tiếp nhận') m.line().add('   ✅ Xác nhận: ').add(url + '#tn=' + r[0] + '&nv=' + key);
-    m.line().add('   ❌ Từ chối: ').add(url + '#tc=' + r[0] + '&nv=' + key);
+  const nhom = []; for (let i = 0; i < loi.length; i += MOI_TIN) nhom.push(loi.slice(i, i + MOI_TIN));
+  const tong = Math.max(1, nhom.length) + (sach.length && nhom.length ? 1 : 0), ms = [];
+  const dau = (k) => { const m = new ZMsg_(); m.add('🔎 ' + tieuDe + (tong > 1 ? ' (' + k + '/' + tong + ')' : ''), RB); return m; };
+  // Tin 1: tổng quan + nhóm cảnh báo đầu tiên
+  (nhom.length ? nhom : [[]]).forEach((g, gi) => {
+    const m = dau(gi + 1);
+    if (gi === 0) {
+      if (phu) m.line().add(phu);
+      m.line().add('Tổng ' + rows.length + ' phiếu (' + cho + ' chờ tiếp nhận) · ', B).add('⚠️ ' + loi.length + ' phiếu cần kiểm tra', loi.length ? RB : B);
+    }
+    g.forEach((x, i) => {
+      const r = x.r, vt = pad2_(r[C['Cầu']]);
+      m.line().line().add((gi * MOI_TIN + i + 1) + '. ' + r[0] + ' · ' + cbPhieu_(r).cb + ' · vị trí ' + vt + ' · ' + gioPhieu(r) + ' · ' + dv(r) + ' (' + r[C['Trạng thái']] + ')', B);
+      x.loi.slice(0, 3).forEach(l => m.line().add('   ⚠️ ' + String(l).slice(0, 160), RB));
+      if (r[C['Trạng thái']] === 'Chờ tiếp nhận') m.line().add('   ✅ Xác nhận: ').add(url + '#tn=' + r[0] + '&nv=' + key);
+      m.line().add('   ❌ Từ chối: ').add(url + '#tc=' + r[0] + '&nv=' + key);
+    });
+    ms.push(m);
   });
-  if (loi.length > 12) m.line().add('… và ' + (loi.length - 12) + ' phiếu khác cần kiểm tra – xem tab Tiếp nhận YC.', B);
   if (sach.length) {
+    const m = nhom.length ? dau(tong) : ms[0];
     m.line().line().add('✅ ' + sach.length + ' phiếu chờ tiếp nhận không phát hiện vấn đề: ', B).add(sach.map(x => x.r[0] + ' ' + cbPhieu_(x.r).cb + ' (' + pad2_(x.r[C['Cầu']]) + ')').join(', '));
     m.line().add('👉 Tiếp nhận tất cả: ', B).add(url + '#tn=' + sach.map(x => x.r[0]).join(',') + '&nv=' + key);
+    if (nhom.length) ms.push(m);
   }
-  return { m: m, soLoi: loi.length };
+  return { ms: ms, m: ms[0], soLoi: loi.length };
 }
 
 function kiemTraLo_(now) {
@@ -1912,8 +1945,9 @@ function kiemTraLo_(now) {
   const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
   const from = Math.max(2, last - 800), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
   const t = now.getTime(), H = 3600e3, props = PropertiesService.getScriptProperties();
-  const mo = v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0 && r[1] instanceof Date);
-  const ctx = ctxKT_(mo), hm = x => Utilities.formatDate(new Date(x), TZ, 'HH:mm');
+  const moTat = v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0 && r[1] instanceof Date);
+  const hd = docHD_(), mo = moTat.filter(r => !hd[r[0]]), henDs = moTat.filter(r => hd[r[0]]);       // v22: phiếu đang hẹn báo không vào lô / đầu ca
+  const ctx = ctxKT_(moTat), hm = x => Utilities.formatDate(new Date(x), TZ, 'HH:mm');
   // (a) Lô phiếu
   let da = {}; try { da = JSON.parse(P_('KT_LO') || '{}'); } catch (e) { }
   Object.keys(da).forEach(id => { if (t - da[id] > 3 * 86400e3) delete da[id]; });
@@ -1926,7 +1960,7 @@ function kiemTraLo_(now) {
       if (cum.length >= LO_MIN && t - cum[cum.length - 1][1].getTime() >= 5 * 60e3) {
         const r0 = cum[0], x = msgKiemTra_('KIỂM TRA LÔ ' + cum.length + ' PHIẾU · ' + r0[C['Họ tên người yêu cầu']] + ' (' + r0[C['Số thẻ']] + (r0[C['Hãng']] ? ', ' + r0[C['Hãng']] : '') + ')',
           'Gửi từ ' + hm(r0[1]) + ' đến ' + hm(cum[cum.length - 1][1]) + ' ngày ' + fmtD_(r0[1]) + '. Đề nghị Trực Đội xác nhận hoặc từ chối ngay các phiếu cần kiểm tra.', cum, ctx);
-        sendNoiBo_(x.m); cum.forEach(r => da[r[0]] = t);
+        x.ms.forEach(m => sendNoiBo_(m)); cum.forEach(r => da[r[0]] = t);
       }
     };
     ds.forEach(r => { if (cum.length && r[1].getTime() - cum[0][1].getTime() > LO_PHUT * 60e3) { xet(); cum = []; } cum.push(r); });
@@ -1940,10 +1974,11 @@ function kiemTraLo_(now) {
   if (P_('KT_CA_LAST') === khoa) return;
   props.setProperty('KT_CA_LAST', khoa);
   const ca = mo.filter(r => { const g = khungGio_(r, ngayPhieu_(r)); return r[C['Trạng thái']] === 'Chờ tiếp nhận' || (g && g.den >= t && g.tu <= t + 13 * H); });
-  if (!ca.length) return;
+  if (!ca.length && !henDs.length) return;
+  const henTxt = henDs.length ? ' ⏳ ' + henDs.length + ' phiếu báo sớm đang hẹn báo (sớm nhất ' + hm(Math.min.apply(null, henDs.map(r => hd[r[0]].hen))) + ') – BOT tự chuyển khi đến giờ.' : '';
   const x = msgKiemTra_('RÀ SOÁT PHIẾU ĐẦU CA ' + (moc < 12 * 60 ? 'NGÀY' : 'ĐÊM') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM'),
-    'Các phiếu còn hiệu lực phục vụ trong ca (tính đến ' + hm(t + 13 * H) + ').', ca, ctx);
-  sendNoiBo_(x.m);
+    'Các phiếu còn hiệu lực phục vụ trong ca (tính đến ' + hm(t + 13 * H) + ').' + henTxt, ca, ctx);
+  x.ms.forEach(m => sendNoiBo_(m));
 }
 
 /** Cảnh báo hiện tại của 1 phiếu – app dùng để điền sẵn lý do khi Trực Đội bấm link ❌ Từ chối */
@@ -1985,16 +2020,19 @@ function sheetUQ_() {
  *  Máy chủ chạy dưới tài khoản chủ sở hữu nên vẫn tự mã hóa PIN được. Trong app không có chức năng đổi PIN. */
 function khoaSheetUQ_(sh) {
   try {
-    const pr = sh.protect().setDescription('DS_UY_QUYEN – chỉ admin phần mềm được sửa (đặt/đổi PIN, thêm/bớt người được ủy quyền)');
-    const toi = Session.getEffectiveUser();
-    pr.addEditor(toi); pr.removeEditors(pr.getEditors().filter(u => u.getEmail() !== toi.getEmail()));
+    const pr = (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET)[0] || sh.protect()).setDescription('DS_UY_QUYEN – chỉ admin phần mềm được sửa (đặt/đổi PIN, thêm/bớt người được ủy quyền)');
+    // Không dùng Session (cần thêm quyền email): chủ sở hữu file luôn giữ quyền sửa, gỡ mọi người còn lại
+    const chu = (sh.getParent().getOwner() || { getEmail: () => '' }).getEmail();
+    pr.removeEditors(pr.getEditors().filter(u => u.getEmail() !== chu));
     if (pr.canDomainEdit()) pr.setDomainEdit(false);
-    return true;
+    return chu || true;
   } catch (e) { console.error('Khóa sheet ' + SHEET_UQ + ': ' + e); return false; }
 }
 function taoDsUyQuyen() {
   const sh = sheetUQ_(), khoa = khoaSheetUQ_(sh); capNhatPIN();
-  console.log('Đã có sheet ' + SHEET_UQ + (khoa ? ' (đã khóa: chỉ ' + Session.getEffectiveUser().getEmail() + ' được sửa)' : ' – CHƯA khóa được, xem log') +
+  try { const pr = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET)[0];
+    if (pr) console.log('Người được sửa DS_UY_QUYEN: ' + pr.getEditors().map(u => u.getEmail()).join(', ')); } catch (e) { }
+  console.log('Đã có sheet ' + SHEET_UQ + (khoa ? ' (đã khóa: chỉ ' + (khoa === true ? 'chủ sở hữu file' : khoa) + ' được sửa)' : ' – CHƯA khóa được, xem log') +
     '. Nhập Họ tên + PIN mới (6 số) cho từng người được quyền.');
 }
 const uqSalt_ = () => { let s = P_('UQ_SALT'); if (!s) { s = Utilities.getUuid(); PropertiesService.getScriptProperties().setProperty('UQ_SALT', s); } return s; };
@@ -2044,4 +2082,69 @@ function xacThucUQ_(d) {
   const tok = Utilities.getUuid().replace(/-/g, '');
   cache.put('uqTok_' + tok, nguoi.ten, UQ_PHIEN_GIAY);
   return { ok: true, ten: nguoi.ten, tok: tok };
+}
+
+
+/* ======================= 12. HÀNG ĐỢI PHIẾU BÁO SỚM (v22 – 26/12/2026) ======================= */
+/**
+ * Phiếu gửi sớm (giờ hẹn báo còn > 5 phút) không báo ngay: ca hiện tại nhận 1 tin gộp "XẾP HÀNG ĐỢI", không link, không nhắc.
+ * Giờ hẹn báo = TOBT − HANG_DOI_GIO giờ (mặc định 2 giờ = 120 phút); giờ mở cấp sớm hơn thì lấy giờ mở cấp − 60 phút;
+ * không có TOBT (chuyến đến / ACDM thiếu) thì giờ mở cấp − HANG_DOI_GIO giờ. Tính lại mỗi 5 phút theo ACDM.
+ * Đến giờ hẹn: BOT gửi tin phiếu mới + link tiếp nhận như bình thường, nhắc 5 phút tính từ lúc này.
+ * Trực Đội tiếp nhận / hủy sớm trên tab Tiếp nhận → phiếu tự ra khỏi hàng đợi.
+ */
+/** Mốc báo Đội Cầu: TOBT − HANG_DOI_GIO giờ (mặc định 2 giờ = 120 phút, v23) */
+const hangDoiGio_ = () => { const x = parseFloat(P_('HANG_DOI_GIO')); return x > 0 ? x : 2; };
+const docHD_ = () => { try { return JSON.parse(P_('HEN_BAO') || '{}'); } catch (e) { return {}; } };
+const ghiHD_ = hd => PropertiesService.getScriptProperties().setProperty('HEN_BAO', JSON.stringify(hd));
+const docGoc_ = () => { try { return JSON.parse(P_('NHAC_GOC') || '{}'); } catch (e) { return {}; } };
+
+function henBao_(r, ctx) {
+  const H = 3600e3, gio = hangDoiGio_(), ngay = ngayPhieu_(r), { loai, cb } = cbPhieu_(r);
+  let tobt = null;
+  if (loai === 'Đi') try { const tim = timChuyenPhieu_(r, loai, cb, ngay, ctx.lay); if (tim.f && tim.f.gioFull && !tim.f.xong) tobt = gioMs_(tim.f.gioFull, ngay); } catch (e) { }
+  const g = khungGio_(r, ngay), c = [];
+  if (tobt !== null) c.push(tobt - gio * H);
+  if (g) c.push(g.tu - (tobt !== null ? H : gio * H));
+  return c.length ? Math.min.apply(null, c) : 0;
+}
+
+function hangDoi_(nowMs) {
+  const now = nowMs || Date.now(), hd = docHD_(), ids = Object.keys(hd);
+  if (!ids.length) return;
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(20000)) return;
+  try {
+    const sh = getSheet_(), last = sh.getLastRow(), from = Math.max(2, last - 800);
+    const v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+    const ctx = ctxKT_(v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0));
+    const goc = docGoc_(), moiTB = [], hm = t => Utilities.formatDate(new Date(t), TZ, 'HH:mm dd/MM');
+    Object.keys(goc).forEach(id => { if (now - goc[id] > 3 * 86400e3) delete goc[id]; });
+    ids.forEach(id => {
+      const i = v.findIndex(r => r[0] === id), r = v[i];
+      if (!r || r[C['Trạng thái']] !== 'Chờ tiếp nhận') { delete hd[id]; return; }          // đã tiếp nhận sớm / hủy / sửa
+      const hen = henBao_(r, ctx) || 0; hd[id].hen = hen;
+      if (hen <= now + 60e3) {                                                                  // đến giờ → báo Đội Cầu
+        const row = from + i, canh = kiemTraPhieu_(r, ctx);
+        const ok = sendNoiBo_(msgOrder_(r, null, '', false, m => {
+          m.add('⏰ PHIẾU HẸN BÁO – ĐẾN GIỜ PHỤC VỤ (gửi lúc ' + gioGui_(r) + ')', ['b', DO]);
+          canh.forEach(l => m.line().add('⚠️ ' + l, ['b', DO]));
+          m.line();
+        }));
+        sh.getRange(row, C['Zalo'] + 1).setValue(ok ? 'OK' : 'LỖI');
+        log_(sh, row, 'Đến giờ hẹn báo – BOT chuyển Đội Cầu');
+        goc[id] = now; delete hd[id];
+      } else if (!hd[id].tb) { moiTB.push(r); hd[id].tb = 1; }
+    });
+    if (moiTB.length) {
+      for (let k = 0; k < moiTB.length; k += 12) {
+        const g = moiTB.slice(k, k + 12), m = new ZMsg_(), B = ['b'];
+        m.add('📥 PHIẾU BÁO SỚM – XẾP HÀNG ĐỢI: ' + moiTB.length + ' phiếu' + (moiTB.length > 12 ? ' (' + (k / 12 + 1) + '/' + Math.ceil(moiTB.length / 12) + ')' : ''), ['b', DO]);
+        g.forEach(r => m.line().add('• ' + r[0] + ' · ' + cbPhieu_(r).cb + ' · vị trí ' + pad2_(r[C['Cầu']]) + ' · ' +
+          SVC_LIST.filter(([kk, t]) => r[C[t + ' - loại']]).map(([kk, t, ma]) => ma + ' ' + r[C[t + ' - loại']]).join(', ') + ' → ', B).add('báo lúc ' + hm(hd[r[0]].hen), ['b', DO]));
+        m.line().add('Ca hiện tại không cần thao tác. Đến giờ hẹn (TOBT − ' + Math.round(hangDoiGio_() * 60) + ' phút) BOT gửi tin tiếp nhận kèm link cho ca phục vụ.');
+        sendNoiBo_(m);
+      }
+    }
+    ghiHD_(hd); PropertiesService.getScriptProperties().setProperty('NHAC_GOC', JSON.stringify(goc));
+  } finally { lock.releaseLock(); }
 }

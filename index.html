@@ -284,7 +284,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 <div class="modal" id="okModal"><div class="box">
   <div style="font-size:44px">✅</div><b>Đã gửi phiếu yêu cầu – Chờ tiếp nhận</b>
   <div class="big" id="okCode"></div>
-  <div class="hint">BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.</div>
+  <div class="hint" id="okHint">BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.</div>
   <button class="btn btn-main" style="margin-top:14px" onclick="newOrder()">Gửi phiếu mới</button>
 </div></div>
 
@@ -525,12 +525,12 @@ $("sendBtn").onclick = async () => {
   ls(PKEY,Object.assign(ls(PKEY)||{},{vaiTro:p.vaiTro,sdt:p.sdt}));
   $("sendBtn").disabled=true; $("sendBtn").textContent="⏳ Đang gửi...";
   try{
-    let id;
+    let id, hen="";
     if (!ONLINE){ id="DEMO-"+String(Date.now()).slice(-4); const d=ls(DKEY)||[]; d.unshift(toItem(p,id)); ls(DKEY,d.slice(0,30)); }
     else { let r=await api(p);
       if(r.canXacNhan){ if(!hoiSom(r)) return toast("Chưa gửi – kiểm tra lại chuyến bay đã chọn.","#ef6c00"); p.xacNhanSom=true; r=await api(p); }
-      if(!r.ok) throw new Error(r.error); id=r.orderId; }
-    remember(p.clientId); showOK(id); if(editing){ toast("Đã sửa: "+editing.id+" → "+id,"#2e7d32"); cancelEdit(true); }
+      if(!r.ok) throw new Error(r.error); id=r.orderId; hen=r.henBao?{gio:r.henBao,phut:r.henPhut||120}:""; }
+    remember(p.clientId); showOK(id,hen); if(editing){ toast("Đã sửa: "+editing.id+" → "+id,"#2e7d32"); cancelEdit(true); }
   }catch(e){
     if(!editing && (!navigator.onLine||/fetch|network|load/i.test(e.message))){ enqueue(p); remember(p.clientId); toast("Mất kết nối – phiếu đã lưu trên máy, sẽ TỰ GỬI khi có mạng.","#ef6c00"); }
     else toast("Gửi không thành công: "+e.message,"#c62828");
@@ -859,7 +859,9 @@ async function saveThucTe(){
 
 /* ---------- Tiện ích & PWA ---------- */
 function toast(m,c){ const t=$("toast"); t.textContent=m; t.style.background=c; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",4500); }
-function showOK(id){ $("okCode").textContent=id; $("okModal").style.display="flex"; }
+function showOK(id,hen){ $("okCode").textContent=id;
+  $("okHint").textContent=hen?"⏰ Phiếu gửi sớm – đã ghi nhận, xếp hàng đợi. Đội Cầu hành khách sẽ nhận phiếu lúc "+hen.gio+" ("+hen.phut+" phút trước TOBT). Theo dõi trạng thái tại mục “Phiếu của tôi”.":"BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.";
+  $("okModal").style.display="flex"; }
 if(!IN_GAS && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 let deferred; window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferred=e; $("installBox").style.display="block"; });
 $("installBtn").onclick=async()=>{ if(!deferred) return; deferred.prompt(); await deferred.userChoice; $("installBox").style.display="none"; };
@@ -940,6 +942,7 @@ const EN={
 const TGEN={"điện":"power","khí":"PCA","nước":"water"};
 const ENP=[
  [/^Cầu (\d+)$/,"Stand $1"],
+ [/^⏰ Phiếu gửi sớm – đã ghi nhận, xếp hàng đợi\. Đội Cầu hành khách sẽ nhận phiếu lúc (.+) \((\d+) phút trước TOBT\)\. Theo dõi trạng thái tại mục “Phiếu của tôi”\.$/,"⏰ Early request – recorded and queued. The boarding bridge team will receive it at $1 ($2 minutes before TOBT). Track the status under “My requests”."],
  [/^(\S+) · (cáp|ống) (\d) · (\S+)$/,(m,a,b,n,c)=>a+" · "+(b==="cáp"?"cable":"hose")+" "+n+" · "+c],
  [/^Mỗi nhánh (\S+) có 2 (cáp|ống) (\S+): chọn 1 (?:cáp|ống) = (\S+), chọn 2 (?:cáp|ống) = (\S+)\.$/,(m,a,b,c,d,e)=>{const w=b==="cáp"?"cable":"hose";return "Each "+a+" branch has 2 "+w+"s of "+c+": 1 "+w+" = "+d+", 2 "+w+"s = "+e+".";}],
  [/^Chọn đủ 4 cáp \((.+)\) = (\S+)\.$/,"Select all 4 cables ($1) = $2."],
