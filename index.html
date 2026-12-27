@@ -239,6 +239,14 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
     <select id="pcSel" onchange="pickSel(this,'pcName')" style="margin-bottom:6px"></select>
     <input id="pcName" list="nvDs" placeholder="Gõ tên NV thực hiện" style="margin-bottom:10px;display:none"></div>
     <button class="btn btn-main" style="font-size:18px;padding:16px" id="tnBtn">✅ TIẾP NHẬN YÊU CẦU</button>
+    <div id="xlWrap" style="display:none">
+      <div class="row" style="gap:8px;margin:8px 0"><button class="btn" type="button" onclick="xlChon(true)">☑️ Chọn tất cả</button><button class="btn" type="button" onclick="xlChon(false)">⬜ Bỏ chọn</button></div>
+      <button class="btn btn-main" style="font-size:17px;padding:14px;background:#2e7d32" id="xlHT">🏁 HOÀN THÀNH CÁC PHIẾU ĐÃ CHỌN</button>
+      <label style="margin-top:12px">Lý do Không thực hiện (bắt buộc khi bấm nút đỏ)</label>
+      <textarea id="xlLy" rows="2" style="margin-bottom:8px" placeholder="VD: Hãng không sử dụng / tàu đổi vị trí / vị trí không có GPU"></textarea>
+      <button class="btn btn-main" style="font-size:17px;padding:14px;background:#c62828" id="xlKTH">⛔ KHÔNG THỰC HIỆN CÁC PHIẾU ĐÃ CHỌN</button>
+      <div class="hint">Hoàn thành: dùng cho phiếu ĐÃ CẤP (nhớ nhập ERP). Không thực hiện: phiếu không cấp – cần Trực Đội / người được ủy quyền nhập PIN (một lần).</div>
+    </div>
   </div>
   <div id="staffArea" style="display:none">
     <div class="card" style="padding:10px 12px;margin-bottom:10px"><label>👷 Họ tên người tiếp nhận / thực hiện (lưu trên máy này)</label>
@@ -705,10 +713,12 @@ function staffOut(msg){ localStorage.removeItem(STKEY); showStaffNav(false); $("
 function needName(){ if($("nvName").value.trim()) return false; toast("Nhập họ tên người tiếp nhận / thực hiện trước.","#c62828"); $("nvName").focus(); return true; }
 async function staffLogin(){ await loadStaff(true); openTn(); }
 /* Mở phiếu từ link trong tin BOT Zalo: #tn=CA…-001 (1 phiếu) · #tn=ID1,ID2,… (tiếp nhận cả lô) · #tc=ID (từ chối) */
-let tnId=(location.hash.match(/tn=([\w,-]+)/)||[])[1]||"", tcId=(location.hash.match(/tc=([\w-]+)/)||[])[1]||"";
+let tnId=(location.hash.match(/tn=([\w,-]+)/)||[])[1]||"", tcId=(location.hash.match(/tc=([\w-]+)/)||[])[1]||"", xlId=(location.hash.match(/xl=([\w,-]+)/)||[])[1]||"";
 async function openTn(){
+  if(xlId) return openXl();
   const ids=(tcId||tnId).split(",").filter(Boolean), tc=!!tcId;
   if(!ids.length||!ONLINE||!stKey()) return;
+  $("xlWrap").style.display="none";
   const os=[]; let meta=null;
   for(const id of ids){
     const r=await api({action:"get",k:stKey(),orderId:id,canh:tc}).catch(()=>({ok:false}));
@@ -740,9 +750,43 @@ async function openTn(){
   };
   window.scrollTo(0,0);
 }
+/* v23i: XỬ LÝ HÀNG LOẠT phiếu tồn (link #xl=ID1,ID2… trong tin 📝 lúc giao ca) */
+function xlChon(v){ document.querySelectorAll(".xlc").forEach(c=>c.checked=v); }
+async function openXl(){
+  const ids=xlId.split(",").filter(Boolean); if(!ids.length||!ONLINE||!stKey()) return;
+  const os=[]; let meta=null;
+  for(const id of ids){
+    const r=await api({action:"get",k:stKey(),orderId:id}).catch(()=>({ok:false}));
+    if(r.error==="NO_STAFF") return staffOut(r.msg);
+    if(r.ok&&r.items&&r.items.length){ os.push(r.items[0]); meta=r; }
+  }
+  if(!os.length){ toast("Không mở được danh sách phiếu","#c62828"); return; }
+  if(meta) setNvDs(meta.nvList);
+  const mo=os.filter(o=>o.trangThai==="Chờ tiếp nhận"||o.trangThai==="Đã tiếp nhận");
+  $("tnBox").style.display="block"; $("tnTitle").textContent="🧰 Xử lý hàng loạt: "+mo.length+"/"+os.length+" phiếu còn tồn";
+  $("tnCard").innerHTML=os.map(o=>(mo.includes(o)?`<label style="display:flex;gap:8px;align-items:center;font-weight:700;margin:10px 0 4px"><input type="checkbox" class="xlc" value="${o.id}" checked style="width:22px;height:22px"> Chọn ${o.id}${o.nv?" · NV "+escH(o.nv):""}</label>`:`<div class="hint" style="margin-top:10px">✔️ ${o.id} đã "<b>${o.trangThai}</b>"</div>`)+renderCard(o,"view")).join("");
+  ["tnBtn","tdWrap","pcWrap","lyWrap"].forEach(x=>$(x).style.display="none");
+  $("xlWrap").style.display=mo.length?"block":"none";
+  const chon=()=>[...document.querySelectorAll(".xlc")].filter(c=>c.checked).map(c=>c.value);
+  $("xlHT").onclick=async()=>{
+    const ds=chon(); if(!ds.length) return toast("Chưa chọn phiếu nào.","#c62828");
+    if(needName()) return;
+    if(!confirm("Xác nhận ĐÃ CẤP XONG "+ds.length+" phiếu:\n"+ds.join(", ")+"\n\nLưu ý: nhập bản ghi cấp thực tế vào ERP như thường lệ.")) return;
+    let ok=0; for(const id of ds){ const x=await setStatus(id,"Hoàn thành"); if(x&&x.ok) ok++; }
+    toast("Đã Hoàn thành "+ok+"/"+ds.length+" phiếu","#2e7d32"); openXl();
+  };
+  $("xlKTH").onclick=async()=>{
+    const ds=chon(); if(!ds.length) return toast("Chưa chọn phiếu nào.","#c62828");
+    const ly=$("xlLy").value.trim(); if(!ly){ toast("Cần ghi lý do Không thực hiện.","#c62828"); return $("xlLy").focus(); }
+    if(!confirm("Chuyển KHÔNG THỰC HIỆN "+ds.length+" phiếu:\n"+ds.join(", ")+"\nLý do: "+ly+"\n\nBOT báo nhóm hãng lý do. Cần nhập PIN (một lần).")) return;
+    let ok=0; for(const id of ds){ const x=await setStatusUQ(id,"Không thực hiện",{lyDo:ly}); if(x&&x.ok) ok++; else if(!x||x.error==="UQ_KHOA"||!uqPhien()) break; }
+    toast("Đã chuyển Không thực hiện "+ok+"/"+ds.length+" phiếu","#2e7d32"); openXl();
+  };
+  window.scrollTo(0,0);
+}
 (function(){
   showStaffNav(!!stKey());
-  if(tnId||tcId){ openStaffTab(); if(stKey()) openTn(); }
+  if(tnId||tcId||xlId){ openStaffTab(); if(stKey()) openTn(); }
 })();
 async function loadStaff(first){
   const box=$("staffList");
@@ -775,7 +819,7 @@ function tiepNhan(id){ tnId=id; openTn(); }
 function drawStaff(){ uqInfo(); const f=$("staffFilter").value, it=staffItems.filter(o=>!f||o.trangThai===f);
   $("staffList").innerHTML=it.length?it.map(o=>renderCard(o,"staff")).join(""):'<div class="empty-list">Không có phiếu.</div>'; }
 $("staffFilter").onchange=drawStaff; $("staffDate").onchange=()=>loadStaff();
-function lamMoiTn(id){ if($("tnBox").style.display==="block"&&(tnId||"").split(",").includes(id)) setTimeout(openTn,300); }
+function lamMoiTn(id){ if($("tnBox").style.display==="block"&&((tnId||"").split(",").includes(id)||(xlId||"").split(",").includes(id))) setTimeout(openTn,300); }
 /* v20: Hủy phiếu / Từ chối / Báo ảo cần Trực Đội hoặc người được ủy quyền xác thực PIN (máy nhớ 6 giờ) */
 const UQKEY="uqTok_v1", UQ_TT=["Không thực hiện","Báo ảo"];
 const uqPhien=()=>{ const t=ls(UQKEY); return t&&t.tok&&Date.now()-t.t<6*3600e3?t:null; };
@@ -1018,7 +1062,7 @@ document.querySelectorAll("#langSw button").forEach(b=>b.onclick=()=>setLang(b.d
 /* v16: lần nào mở app cũng hiện trang bìa chọn ngôn ngữ (ngôn ngữ lần trước được đánh dấu ✓).
    Riêng link tiếp nhận phiếu từ BOT (#tn=…) cho NV Đội CA: vào thẳng, không hỏi. */
 if(LANG) setLang(LANG);
-const tuLinkTiepNhan = typeof tnId!=="undefined" && (!!tnId || !!tcId);
+const tuLinkTiepNhan = typeof tnId!=="undefined" && (!!tnId || !!tcId || !!xlId);
 if(!LANG || !tuLinkTiepNhan){
   document.querySelectorAll("[data-setlang]").forEach(b=>b.classList.toggle("last",b.dataset.setlang===LANG));
   $("langOv").style.display="flex";

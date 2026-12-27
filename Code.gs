@@ -9,7 +9,7 @@
  *   cancel  : người order hủy order của mình (BOT báo CA4)
  *   list    : NV cầu xem danh sách order theo ngày (cần mã PIN)
  *   confirm : NV cầu TIẾP NHẬN / hoàn thành phiếu yêu cầu (BOT báo CA4)
- *   banTinCuoiCa : 07:50 & 19:50 tổng hợp gửi CA4
+ *   Giao ca 07:30 & 19:30 (v23g, chạy trong vòng 5 phút dongBoViTriACDM): bản tin cuối ca → phiếu tồn → rà soát đầu ca
  *
  * Script Properties: APP_KEY, SHEET_ID, FOLDER_ID, ZALO_BOT_TOKEN, ZALO_CHAT_ID_CA4
  *   v7: KHÔNG dùng PIN, không quản lý thẻ NV Đội Cầu. Chức năng tiếp nhận mở bằng LINK NỘI BỘ (mã STAFF_KEY tự sinh,
@@ -466,7 +466,7 @@ function submit_(d) {
   } finally { lock.releaseLock(); }
 }
 
-const GIAO_CA = [8 * 60, 19 * 60 + 30];   // mốc giao ca Đội cầu (phút trong ngày): 08:00 và 19:30
+const GIAO_CA = [7 * 60 + 30, 19 * 60 + 30];   // v23g: mốc giao ca Đội cầu (2 ca / 3 kíp): 07:30 và 19:30
 /** Mốc giao ca gần nhất tính tới thời điểm t (ms) */
 function dauCa_(t) {
   const n = new Date(t), d0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), p = (t - d0) / 60e3;
@@ -998,8 +998,7 @@ function caiDatBanDau() {
   const ss = SpreadsheetApp.openById(P_('SHEET_ID'));
   if (!ss.getSheetByName(SHEET_ORDER)) setupSheet_(ss);
   setupSummary_(ss);
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'banTinCuoiCa').forEach(t => ScriptApp.deleteTrigger(t));
-  [7, 19].forEach(h => ScriptApp.newTrigger('banTinCuoiCa').timeBased().atHour(h).nearMinute(50).everyDays(1).inTimezone(TZ).create());
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'banTinCuoiCa').forEach(t => ScriptApp.deleteTrigger(t));   // v23g: giao ca chạy trong vòng 5 phút, không dùng trigger riêng
 }
 
 function setupSheet_(ss) {
@@ -1042,7 +1041,29 @@ function setupSummary_(ss) {
 /** Ngày chính thức áp dụng app (Script Property NGAY_AP_DUNG, dd/MM/yyyy) – mặc định 19/12/2026 */
 function ngayApDung_() { const d = parseD_(P_('NGAY_AP_DUNG') || '19/12/2026'); d.setHours(0, 0, 0, 0); return d; }
 
+/** v23g: trigger cũ 07:50/19:50 gọi tới đây → tự gỡ trigger, không gửi (bản tin đã gửi lúc giao ca 07:30/19:30). */
 function banTinCuoiCa() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'banTinCuoiCa').forEach(t => ScriptApp.deleteTrigger(t));
+  console.log('Đã gỡ lịch 07:50/19:50. Bản tin giao ca nay gửi lúc 07:30 và 19:30.');
+}
+/** v23g: tin giao ca, chạy 1 lần/mốc trong khoảng 07:30–08:29 và 19:30–20:29 */
+function giaoCa_(now) {
+  now = now || new Date();
+  const p = now.getHours() * 60 + now.getMinutes(), moc = GIAO_CA.find(x => p >= x && p < x + 60);
+  if (moc === undefined) return;
+  const khoa = Utilities.formatDate(now, TZ, 'yyyyMMdd') + '-' + moc;
+  if (P_('GIAO_CA_LAST') === khoa) return;
+  PropertiesService.getScriptProperties().setProperty('GIAO_CA_LAST', khoa);
+  try { doiKhopERP(); } catch (e) { console.error('Đối khớp ERP trước giao ca: ' + e); }   // v23h: tự hoàn thành theo ERP trước khi lập bản tin
+  try { banTinCuoiCa_(); } catch (e) { console.error('Bản tin giao ca: ' + e); }
+  try { guiChuaHoanThanh_(now); } catch (e) { console.error('Phiếu chưa hoàn thành: ' + e); }
+  try { kiemTraLo_(now, moc); } catch (e) { console.error('Rà soát đầu ca: ' + e); }
+}
+/** Chạy tay: gửi lại toàn bộ tin giao ca ngay lúc bấm */
+function guiLaiTinGiaoCa() { try { doiKhopERP(); } catch (e) { console.error(e); } banTinCuoiCa_(); guiChuaHoanThanh_(new Date()); guiLaiRaSoatDauCa(); }
+/** Chạy tay: tự hoàn thành theo ERP + gửi danh sách phiếu còn lại */
+function hoanThanhTheoERP() { doiKhopERP(); guiChuaHoanThanh_(new Date()); }
+function banTinCuoiCa_() {
   const sh = getSheet_(); if (sh.getLastRow() < 2) return;
   const v = sh.getRange(2, 1, sh.getLastRow() - 1, HEADERS.length).getValues();
   const now = new Date(), from = new Date(now - 12 * 3600e3), ad = ngayApDung_();
@@ -1080,13 +1101,14 @@ function banTinCuoiCa() {
     '• Theo hãng: ' + (Object.keys(byHang).map(h => h + ' ' + byHang[h]).join(', ') || '—'),
     '• Chờ tiếp nhận của ca: ' + choCa.length + ds(choCa),
     '• Tồn từ ca trước chưa tiếp nhận: ' + choTon.length + ds(choTon),
-    '• Đã tiếp nhận, chưa hoàn thành: ' + daTN.length + (quaGio.length ? ' – ⚠️ ' + quaGio.length + ' phiếu đã QUÁ GIỜ đóng cấp' + dsTN(quaGio) : ''),
+    '• Đã tiếp nhận, chưa hoàn thành: ' + daTN.length + (quaGio.length ? ' – ⚠️ ' + quaGio.length + ' phiếu NV chưa bấm Hoàn thành dù đã QUÁ GIỜ đóng cấp, ERP chưa có bản ghi (danh sách kèm link gửi ngay sau)' : ''),
     somCS.length ? '• 📌 Phiếu BÁO SỚM bàn giao ca sau: ' + somCS.length + ' → ' + somCS.slice(0, 10).join(', ') : '',
     henBT.length ? '• ⏳ Đang hẹn báo (chưa đến giờ, BOT tự chuyển): ' + henBT.length + ' → ' + henBT.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' lúc ' +
       Utilities.formatDate(new Date(hdBT[r[0]].hen), TZ, 'HH:mm dd/MM')).join(', ') + (henBT.length > 10 ? ' (+' + (henBT.length - 10) + ')' : '') : '',
     erp,
     '👉 Ca sau rà soát, cập nhật trạng thái trước khi bàn giao.'
   ].filter(String).join('\n'));
+  try { xuLyPhieuCu_(true, true); } catch (er) { console.error('Rà phiếu khi giao ca: ' + er); }   // v23c: tự chạy khi giao ca
 }
 
 /**
@@ -1385,8 +1407,34 @@ function capNhatV3() {
  * ERP_PHU_TRO: A Ngày | B Ca | C Vị trí cầu | D Nhà ga | E Chuyến bay | F Hãng | G Dịch vụ | H Loại | I Bắt đầu | J Kết thúc
  *              | K Số phút | L Người thực hiện | M Hãng xác nhận | N TG cập nhật | O Cần kiểm tra | P Khóa
  */
+/** v23i: tìm bản ghi ERP cùng ngày (hoặc ngày sau), cùng vị trí, cùng dịch vụ, giờ cấp chồng khung giờ phiếu ±60 phút – dùng khi số hiệu khác (chuyến đến/đi) */
+function erpGhep_(erp, seen, r, k, t, ma, d, giu) {
+  const cau = String(r[C['Cầu']]).replace(/^0+/, ''), ngay = fmtD_(d), H = 3600e3;
+  const hang = normCb_(r[C['CB đi']] || r[C['CB đến']]).slice(0, 2);
+  const g = khungGio_(r, d), tu = k !== 'nuoc' && r[C[t + ' - từ']] ? gioMs_(r[C[t + ' - từ']], d) : (g ? g.tu : null);
+  const den = k !== 'nuoc' && r[C[t + ' - đến']] ? gioMs_(r[C[t + ' - đến']], d) : (g ? g.den : null);
+  let a0 = tu, b0 = den;
+  if ((a0 === null || b0 === null) && r[1] instanceof Date) { a0 = r[1].getTime(); b0 = a0 + 6 * H; }   // phiếu không có giờ cấp (VD chỉ nước): giờ gửi → +6 giờ
+  if (a0 === null || b0 === null) return null;
+  const d1 = new Date(d); d1.setDate(d1.getDate() + 1); const ngay2 = fmtD_(d1);
+  const ms = (dd, hm) => { const m = String(hm).match(/(\d{1,2}):(\d{2})/); if (!m) return null; const x = parseD_(dd); x.setHours(+m[1], +m[2], 0, 0); return x.getTime(); };
+  let best = null;
+  Object.keys(erp).forEach(key => {
+    const [dd, , mm] = key.split('|');
+    if ((dd !== ngay && dd !== ngay2) || mm !== ma || seen[key] || (giu && giu[key])) return;
+    const L = erp[key].filter(e => String(e.cau).replace(/^0+/, '') === cau && normCb_(e.cb).slice(0, 2) === hang);   // cùng vị trí, cùng hãng
+    if (!L.length || L.length !== erp[key].length) return;
+    const a = ms(dd, L[0].bd); if (a === null) return;
+    let b = ms(dd, L[L.length - 1].kt); if (b === null) b = a; if (b < a) b += 86400e3;
+    if (b < a0 - H || a > b0 + H) return;                      // không chồng khung giờ phiếu ±60 phút
+    const lech = Math.abs(a - a0);
+    if (!best || lech < best.lech) best = { key, list: L, cb: L[0].cb, lech };
+  });
+  return best;
+}
+
 function doiKhopERP() {
-  const N = +(P_('ERP_SO_NGAY') || 7), tol = +(P_('ERP_TOL_PHUT') || 10);
+  const N = +(P_('ERP_SO_NGAY') || 14), tol = +(P_('ERP_TOL_PHUT') || 10);
   const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - N + 1);
   const ad = ngayApDung_(); if (ad > from) from.setTime(ad.getTime());   // chỉ đối khớp từ ngày chính thức áp dụng app
   const homNay = new Date(); homNay.setHours(0, 0, 0, 0);
@@ -1399,15 +1447,18 @@ function doiKhopERP() {
     const d = x[0] instanceof Date ? x[0] : parseD_(String(x[0]).trim());
     if (!(d >= from) || !x[4]) return;
     const k = key(fmtD_(d), x[4], String(x[6]).toUpperCase().trim());
-    (erp[k] = erp[k] || []).push({ cau: x[2], loai: x[7], bd: hm_(x[8]), kt: hm_(x[9]), phut: +x[10] || 0, nguoi: x[11], hangXN: x[12] });
+    (erp[k] = erp[k] || []).push({ cau: x[2], loai: x[7], bd: hm_(x[8]), kt: hm_(x[9]), phut: +x[10] || 0, nguoi: x[11], hangXN: x[12], cb: String(x[4]).trim(), ngay: fmtD_(d) });
   });
 
   const sh = getSheet_(), last = sh.getLastRow();
   const v = last > 1 ? sh.getRange(2, 1, last - 1, HEADERS.length).getValues() : [];
-  const rows = [], perOrder = {}, seen = {}, autoHT = [];
+  const rows = [], perOrder = {}, seen = {}, autoHT = [], ttERP = {};   // v23h: ttERP[i][k] = bản ghi ERP để ghi giờ thực tế
   // ưu tiên order hiệu lực khi cùng chuyến có nhiều phiếu (VD phiếu cũ đã hủy do sửa)
   const order = v.map((r, i) => ({ r, i })).filter(o => o.r[C['Ngày phục vụ']] instanceof Date && o.r[C['Ngày phục vụ']] >= from && o.r[0])
     .sort((a, b) => (ACTIVE.indexOf(a.r[C['Trạng thái']]) < 0) - (ACTIVE.indexOf(b.r[C['Trạng thái']]) < 0));
+  const giu = {};                                        // v23i: ERP có phiếu đúng số hiệu → không ghép cho phiếu khác
+  order.forEach(({ r }) => { if (ACTIVE.indexOf(r[C['Trạng thái']]) < 0) return; const cb0 = r[C['CB đi']] || r[C['CB đến']];
+    SVC_LIST.forEach(([k0, t0, ma0]) => { if (r[C[t0 + ' - loại']]) giu[key(fmtD_(r[C['Ngày phục vụ']]), cb0, ma0)] = 1; }); });
   order.forEach(({ r, i }) => {
     const d = r[C['Ngày phục vụ']], st = r[C['Trạng thái']], cb = r[C['CB đi']] || r[C['CB đến']];
     let coERP = false;
@@ -1416,7 +1467,12 @@ function doiKhopERP() {
       if (!oL) return;
       const kk = key(fmtD_(d), cb, ma);
       if (seen[kk] && st === 'Hủy') return;                 // phiếu cũ đã thay thế – bỏ qua
-      const list = erp[kk] || [], hieuLuc = ACTIVE.indexOf(st) >= 0;
+      let list = erp[kk] || [], ghep = '';
+      const hieuLuc = ACTIVE.indexOf(st) >= 0;
+      if (!list.length && hieuLuc && !seen[kk]) {        // v23i: phiếu ghi số hiệu chuyến ĐẾN, ERP ghi chuyến ĐI → khớp theo ngày + vị trí + dịch vụ + giờ cấp
+        const alt = erpGhep_(erp, seen, r, k, t, ma, d, giu);
+        if (alt) { list = alt.list; ghep = alt.cb; seen[alt.key] = true; }
+      }
       if (hieuLuc || list.length) seen[kk] = true;
       if (!hieuLuc && !list.length) return;                // phiếu đóng, không có ERP – không cần đối khớp
       const oP = +r[C[t + ' - phút']] || 0;
@@ -1428,7 +1484,7 @@ function doiKhopERP() {
       } else if (!hieuLuc) {
         kq = 'Phiếu đã đóng – ERP có'; ct = 'Phiếu "' + st + '" nhưng ERP ghi cấp ' + list.map(e => e.loai + ' ' + e.bd + '–' + e.kt).join(', ');
       } else {
-        coERP = true;
+        coERP = true; (ttERP[i] = ttERP[i] || {})[k] = list;
         // 360KVA (vị trí 14 = GPU 14A + 14B, mỗi nhánh 180KVA): ERP ghi 1 dòng 360KVA hoặc 2 dòng 180KVA đều khớp
         // v17: phiếu ghi theo tổng (VD 180KVA = GPU 17A + 17B); ERP có thể ghi từng nhánh/đầu cấp (2 dòng 90KVA) → vẫn khớp
         const kDV = k === 'dien' || k === 'khi' ? k : '', HP = kDV ? headsOf_(kDV, oL) : 0;
@@ -1440,6 +1496,7 @@ function doiKhopERP() {
         else if (k !== 'nuoc' && oP && eP > oMax + tol) { kq = 'Vượt phiếu'; ct = 'ERP ' + eP + "' > phiếu " + oMax + "' (+" + (eP - oMax) + "') – cần hãng xác nhận phần vượt"; }
         else { kq = 'Khớp'; if (k !== 'nuoc' && oP && eP < oP - tol) ct = 'Dùng ít hơn phiếu (' + eP + "'/" + oP + "')"; }
         if (list.length > 1) ct = (ct ? ct + '; ' : '') + 'ERP ' + list.length + ' bản ghi';
+        if (ghep) ct = (ct ? ct + '; ' : '') + 'khớp theo vị trí + giờ cấp (ERP ghi chuyến ' + ghep + ')';
       }
       rows.push([fmtD_(d), pad2_(r[C['Cầu']]), cb, ma, r[0], st,
         oL + (k !== 'nuoc' ? ' · ' + (r[C[t + ' - từ']] ? hm_(r[C[t + ' - từ']]) + '–' + hm_(r[C[t + ' - đến']]) + ' · ' : '') + oP + "'"
@@ -1474,7 +1531,32 @@ function doiKhopERP() {
   }
   out.getRange(rows.length + 3, 1).setValue('Cập nhật: ' + stamp_() + ' · ' + N + ' ngày gần nhất · nguyên tắc: ERP (hóa đơn) phải nằm trong phạm vi ORDER (gọi món) · sai số ' + tol + ' phút').setFontStyle('italic');
   Object.keys(perOrder).forEach(i => sh.getRange(+i + 2, C['ERP đối khớp'] + 1).setValue(perOrder[i].join(' | ')));
-  autoHT.forEach(i => { sh.getRange(i + 2, C['Trạng thái'] + 1).setValue('Hoàn thành'); log_(sh, i + 2, 'Tự hoàn thành theo ERP'); });
+  const ttMoi = [];
+  autoHT.forEach(i => {
+    const r = v[i], row = i + 2, d = r[C['Ngày phục vụ']], o = {};
+    Object.keys(ttERP[i] || {}).forEach(k => {                                   // v23h: giờ thực tế lấy từ ERP
+      const t = SVC_LIST.find(x => x[0] === k)[1], L = ttERP[i][k];
+      const loai = L.map(e => String(e.loai || '').trim()).filter(String).filter((x, j, a) => a.indexOf(x) === j).join(' + ');
+      o['TT ' + t + ' - loại'] = loai || r[C[t + ' - loại']];
+      if (k === 'nuoc') return;
+      const bd = L.map(e => e.bd).filter(String).sort()[0], kt = L.map(e => e.kt).filter(String).sort().pop();
+      if (bd) o['TT ' + t + ' - từ'] = fmtD_(d) + ' ' + bd;
+      if (kt) { const d2 = new Date(d); if (bd && kt < bd) d2.setDate(d2.getDate() + 1); o['TT ' + t + ' - đến'] = fmtD_(d2) + ' ' + kt; }
+      o['TT ' + t + ' - phút'] = L.reduce((a, e) => a + (+e.phut || 0), 0) || (bd && kt ? minutes_(bd, kt) : '');
+    });
+    const r2 = r.slice(); Object.keys(o).forEach(h => r2[C[h]] = o[h]);
+    try { const lech = chenhLech_(r2); o['Chênh lệch phiếu/thực tế'] = lech.length ? lech.join(' | ') : 'Khớp'; } catch (e) { }
+    o['Trạng thái'] = 'Hoàn thành';
+    Object.keys(o).forEach(h => sh.getRange(row, C[h] + 1).setValue(o[h]));
+    log_(sh, row, 'Tự hoàn thành theo ERP – giờ thực tế lấy từ ERP module 07');
+    ttMoi.push(r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]));
+  });
+  if (ttMoi.length) try {
+    const m = new ZMsg_(); m.add('✅ TỰ HOÀN THÀNH THEO ERP: ' + ttMoi.length + ' phiếu', ['b']);
+    m.line().add(ttMoi.slice(0, 25).join(', ') + (ttMoi.length > 25 ? ' (+' + (ttMoi.length - 25) + ' phiếu)' : ''));
+    m.line().add('Giờ thực tế đã lấy từ bản ghi ERP module 07 – NV không cần bấm Hoàn thành các phiếu này.');
+    sendNoiBo_(m);
+  } catch (e) { console.error('Báo tự hoàn thành: ' + e); }
   const dem = t => rows.filter(x => String(x[10]).indexOf(t) === 0).length;
   const tk = { tong: rows.length, khop: dem('Khớp'), vuot: dem('Vượt phiếu'), khacLoai: dem('Khác loại'), khongOrder: dem('Cấp không có phiếu'),
                dongCoERP: dem('Phiếu đã đóng'), khongSuDung: dem('Không sử dụng'), tuHoanThanh: autoHT.length };
@@ -1687,8 +1769,8 @@ function caiDatDongBoViTri() {
 /** Chọn lại thiết bị 1 dịch vụ tại vị trí mới: giữ số lượng & công suất cũ nếu được */
 function remapTB_(k, loaiCu, tbCu, cauMoi) {
   const st = standStatus_(cauMoi)[k];
-  if (k === 'nuoc') return { loai: loaiCu, tb: '', note: st.lock ? st.msg : '' };
-  if (st.lock) return { loai: loaiCu, tb: '', note: st.msg };
+  if (st.lock) return { loai: '', tb: '', bo: true, note: st.msg };   // v23i: vị trí mới không có / hỏng hết thiết bị → bỏ dịch vụ khỏi phiếu mới
+  if (k === 'nuoc') return { loai: loaiCu, tb: '', note: '' };
   const cu = String(tbCu || '').split(/\s*,\s*/).filter(String).map(tachTB_);
   const nhanh = cu.map(t => (t.ma.match(/[AB]$/) || [''])[0]).filter(String);
   const nh = u => nhanh.indexOf((u.ma.match(/[AB]$/) || [''])[0]) >= 0 ? 1 : 0;           // giữ nhánh A/B như phiếu gốc
@@ -1741,10 +1823,29 @@ function dongBoViTriACDM() {
       }
       const thay = {};
       SVC_LIST.forEach(([k, t]) => { if (r[C[t + ' - loại']]) thay[k] = remapTB_(k, r[C[t + ' - loại']], k !== 'nuoc' ? r[C[t + ' - thiết bị']] : '', moi); });
+      const boDV = Object.keys(thay).filter(k => thay[k].bo), conDV = Object.keys(thay).filter(k => !thay[k].bo);
+      const dvTxt = k => TEN_TB[k] + ' ' + r[C[SVC_LIST.find(x => x[0] === k)[1] + ' - loại']];
+      if (boDV.length && !conDV.length) {                                // v23i: vị trí mới không cấp được dịch vụ nào → KHÔNG THỰC HIỆN, không tạo phiếu mới
+        const lyDo = 'Tự động – ACDM đổi vị trí ' + pad2_(cu) + ' → ' + pad2_(moi) + ': ' + boDV.map(k => thay[k].note).join(' ');
+        sh.getRange(row, C['Trạng thái'] + 1).setValue('Không thực hiện');
+        sh.getRange(row, C['Lý do (hủy/sửa/không TH)'] + 1).setValue(lyDo);
+        sh.getRange(row, C['ACDM đổi vị trí'] + 1).setValue(pad2_(cu) + ' → ' + pad2_(moi) + ' lúc ' + gio + ' (không có thiết bị)');
+        log_(sh, row, 'Không thực hiện – ' + lyDo);
+        const m = new ZMsg_();
+        m.add('🔀 ACDM ĐỔI VỊ TRÍ ĐỖ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' · ' + cb + ' (' + fmtD_(ngay) + ')', ['b', DO]);
+        m.line().add('⛔ Phiếu ' + r[0] + ' (' + boDV.map(dvTxt).join(', ') + ') chuyển KHÔNG THỰC HIỆN', ['b']);
+        boDV.forEach(k => m.line().add('• ' + thay[k].note));
+        if (r[C['NV được phân công']] || r[C['NV tiếp nhận']]) m.line().add('⚠️ Phiếu đã tiếp nhận (' + (r[C['NV được phân công']] || r[C['NV tiếp nhận']]) + ') – dừng chuẩn bị, không cấp.', ['b']);
+        sendNoiBo_(m);
+        notifyHang_('🔀 Chuyến ' + cb + ' (' + fmtD_(ngay) + ') đổi vị trí đỗ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' theo ACDM. ' +
+          boDV.map(k => thay[k].note).join(' ') + ' Phiếu ' + r[0] + ' (' + boDV.map(dvTxt).join(', ') + ') chuyển KHÔNG THỰC HIỆN.');
+        doi++; return;
+      }
       // v10: HỦY phiếu cũ, TẠO phiếu mới (mã mới, Chờ tiếp nhận) tại vị trí mới – người yêu cầu không phải thao tác
       const now = new Date(), newId = newOrderId_(sh, now), nr = r.slice();
       nr[0] = newId; nr[1] = now; nr[C['Cầu']] = pad2_(moi);
-      SVC_LIST.forEach(([k, t]) => { if (!thay[k]) return; nr[C[t + ' - loại']] = thay[k].loai; if (k !== 'nuoc') nr[C[t + ' - thiết bị']] = thay[k].tb; });
+      SVC_LIST.forEach(([k, t]) => { if (!thay[k]) return; nr[C[t + ' - loại']] = thay[k].loai; if (k !== 'nuoc') nr[C[t + ' - thiết bị']] = thay[k].tb;
+        if (thay[k].bo) [' - từ', ' - đến', ' - phút', ' - thiết bị', ' - lượng', ' - ĐV lượng'].forEach(h => { if (C[t + h] !== undefined) nr[C[t + h]] = ''; }); });   // v23i: dịch vụ bị bỏ – xóa cả giờ cấp
       HEADERS.forEach((h, c) => { if (/^TT /.test(h)) nr[c] = ''; });
       ['NV tiếp nhận', 'Thời gian tiếp nhận', 'NV được phân công', 'Thời gian phân công', 'Chênh lệch phiếu/thực tế', 'ERP đối khớp'].forEach(h => nr[C[h]] = '');
       nr[C['Trạng thái']] = 'Chờ tiếp nhận';
@@ -1763,12 +1864,12 @@ function dongBoViTriACDM() {
         m.add('🔀 ACDM ĐỔI VỊ TRÍ ĐỖ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' · ' + cb, ['b', DO]);
         m.line().add('❌ Phiếu ' + r[0] + ' (vị trí ' + pad2_(cu) + ', ' + r[C['Trạng thái']] + ') đã TỰ HỦY', ['b']);
         if (r[C['NV được phân công']] || r[C['NV tiếp nhận']]) m.line().add('⚠️ Phiếu cũ đã tiếp nhận: ' + [r[C['NV tiếp nhận']], r[C['NV được phân công']] ? 'phân công ' + r[C['NV được phân công']] : ''].filter(String).join(' · ') + ' – Trực Đội tiếp nhận lại phiếu mới', ['b']);
-        Object.keys(thay).forEach(k => { if (thay[k].note) m.line().add('⚠️ ' + TEN_TB[k] + ': ' + thay[k].note, ['b']); });
+        Object.keys(thay).forEach(k => { if (thay[k].note) m.line().add('⚠️ ' + TEN_TB[k] + (thay[k].bo ? ' (' + r[C[SVC_LIST.find(x => x[0] === k)[1] + ' - loại']] + ') BỎ KHỎI PHIẾU MỚI' : '') + ': ' + thay[k].note, ['b']); });
         m.line().add('✅ Phiếu mới tự tạo:', ['b']).line();
       }));
-      const ghiChuHang = Object.keys(thay).filter(k => thay[k].note).map(k => TEN_TB[k] + ': ' + thay[k].note).join('; ');
+      const ghiChuHang = Object.keys(thay).filter(k => thay[k].note && !thay[k].bo).map(k => TEN_TB[k] + ': ' + thay[k].note).join('; ');
       notifyHang_('🔀 Chuyến ' + cb + ' (' + fmtD_(ngay) + ') đổi vị trí đỗ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' theo ACDM. Phiếu ' + r[0] +
-        ' đã TỰ HỦY; phiếu mới ' + newId + ' tự tạo tại vị trí ' + pad2_(moi) + ' (giữ nguyên dịch vụ, thời gian)' + (ghiChuHang ? '. Lưu ý: ' + ghiChuHang : '') + '. Hãng không cần thao tác.');
+        ' đã TỰ HỦY; phiếu mới ' + newId + ' tự tạo tại vị trí ' + pad2_(moi) + (boDV.length ? ' với ' + conDV.map(k => TEN_TB[k]).join(', ') + '; ' + boDV.map(dvTxt).join(', ') + ' KHÔNG cấp được tại vị trí mới (' + boDV.map(k => thay[k].note.replace(/\.$/, '')).join('; ') + ')' : ' (giữ nguyên dịch vụ, thời gian)') + (ghiChuHang ? '. Lưu ý: ' + ghiChuHang : '') + '. Hãng không cần thao tác với phiếu mới.');
       doi++;
     });
     if (doi) console.log('ACDM đổi vị trí: ' + doi + ' phiếu');
@@ -1776,6 +1877,7 @@ function dongBoViTriACDM() {
   try { hangDoi_(); } catch (e) { console.error('Hàng đợi phiếu báo sớm: ' + e); }
   try { nhacXacNhan_(); } catch (e) { console.error(e); }
   try { kiemTraLo_(); } catch (e) { console.error('Kiểm tra lô phiếu: ' + e); }
+  try { giaoCa_(); } catch (e) { console.error('Giao ca: ' + e); }
 }
 
 /**
@@ -1788,9 +1890,9 @@ function nhacXacNhan_() {
   const from = Math.max(2, last - 600), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
   const props = PropertiesService.getScriptProperties(), phut = Number(P_('NHAC_XN_PHUT') || 5);
   let dem = {}; try { dem = JSON.parse(P_('NHAC_XN') || '{}'); } catch (e) { }
-  const moi = {}, now = Date.now(), homQua = parseD_(fmtD_(new Date())).getTime() - 86400e3, hd = docHD_(), goc = docGoc_();
+  const moi = {}, now = Date.now(), homQua = parseD_(fmtD_(new Date())).getTime() - 86400e3, hd = docHD_(), goc = docGoc_(), ngung = docNgung_();
   v.forEach(r => {
-    if (r[C['Trạng thái']] !== 'Chờ tiếp nhận' || !(r[1] instanceof Date) || hd[r[0]]) return;   // v22: phiếu đang hẹn báo – chưa nhắc
+    if (r[C['Trạng thái']] !== 'Chờ tiếp nhận' || !(r[1] instanceof Date) || hd[r[0]] || ngung[r[0]]) return;   // v22: đang hẹn báo · v23a: quá giờ đã đưa vào danh sách xử lý
     const tGui = goc[r[0]] || r[1].getTime();
     const ngay = r[C['Ngày phục vụ']] instanceof Date ? r[C['Ngày phục vụ']] : parseD_(String(r[C['Ngày phục vụ']]));
     if (ngay && !isNaN(ngay) && parseD_(fmtD_(ngay)).getTime() < homQua) return;
@@ -1804,8 +1906,8 @@ function nhacXacNhan_() {
 function msgNhac_(r, n) {
   const m = new ZMsg_(), B = ['b'], RB = ['b', DO];
   const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi'), cb = loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']];
-  m.add('⏰ Đề nghị các anh Đội cầu hành khách xác nhận cung cấp dịch vụ ', B).add('vị trí cầu ' + pad2_(r[C['Cầu']]), RB);
-  m.line().add('Phiếu ' + r[0] + ' · ' + (loai === 'Đến' ? '🛬 ' : '🛫 ') + cb + ' · ' + fmtD_(r[C['Ngày phục vụ']]), B);
+  m.add('⏰ Đề nghị các anh Đội cầu hành khách xác nhận cung cấp dịch vụ cho ', B).add('chuyến bay ' + cb + ' (' + (loai === 'Đến' ? '🛬 Đến' : '🛫 Đi') + ')', RB).add(' tại ', B).add('vị trí cầu ' + pad2_(r[C['Cầu']]), RB);
+  m.line().add('Phiếu ' + r[0] + ' · ngày ' + fmtD_(r[C['Ngày phục vụ']]), B);
   const dv = SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']] + (k !== 'nuoc' && r[C[t + ' - thiết bị']] ? ': ' + r[C[t + ' - thiết bị']] : '') + (r[C[t + ' - từ']] ? ' ' + String(r[C[t + ' - từ']]).slice(-5) : ''));
   dv.forEach(x => m.line().add('• ' + x));
   m.line().add('Gửi lúc ' + Utilities.formatDate(r[1], TZ, 'HH:mm') + ' – chưa xác nhận (nhắc lần ' + n + ')');
@@ -1838,12 +1940,12 @@ function msgDoiViTri_(r, cu, moi, thay, ngoaiCau) {
 /**
  * Chạy cùng trigger 5 phút (dongBoViTriACDM). BOT gửi CA4 + Trực Đội 1 tin tổng hợp:
  *  (a) LÔ PHIẾU: cùng 1 thẻ gửi ≥ LO_MIN phiếu trong 30 phút (gửi xong ≥ 5 phút) – rà 1 lần;
- *  (b) ĐẦU CA: 07:15 và 19:15 rà toàn bộ phiếu còn hiệu lực của ca sắp tới.
+ *  (b) ĐẦU CA: 07:30 và 19:30 (cùng lúc giao ca) rà toàn bộ phiếu còn hiệu lực của ca nhận.
  * Mỗi phiếu có vấn đề kèm link ✅ Xác nhận (#tn=) và ❌ Từ chối (#tc= → Không thực hiện + báo nhóm hãng);
  * các phiếu "Chờ tiếp nhận" không có vấn đề kèm 1 link tiếp nhận tất cả.
  * Tiêu chí: sai so ACDM · trùng thiết bị chồng giờ · giờ đóng cấp lệch TOBT > 2 giờ hoặc cấp > 3 giờ · thiết bị đang dừng hoạt động.
  */
-const LO_MIN = 3, LO_PHUT = 30, KT_CA = [7 * 60 + 15, 19 * 60 + 15];
+const LO_MIN = 3, LO_PHUT = 30, KT_CA = GIAO_CA;   // v23g: rà soát đầu ca đúng mốc giao ca
 
 function ctxKT_(mo) {
   const fl = {}, st = {};
@@ -1940,7 +2042,7 @@ function msgKiemTra_(tieuDe, phu, rows, ctx) {
   return { ms: ms, m: ms[0], soLoi: loi.length };
 }
 
-function kiemTraLo_(now) {
+function kiemTraLo_(now, epMoc) {
   now = now || new Date();
   const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
   const from = Math.max(2, last - 800), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
@@ -1967,17 +2069,20 @@ function kiemTraLo_(now) {
     xet();
   });
   props.setProperty('KT_LO', JSON.stringify(da));
-  // (b) Đầu ca 07:15 / 19:15
-  const p = now.getHours() * 60 + now.getMinutes(), moc = KT_CA.find(x => p >= x && p < x + 60);
+  // (b) Đầu ca – chỉ chạy khi được gọi từ giaoCa_ (07:30 / 19:30) hoặc hàm gửi lại
+  if (epMoc === undefined) return;
+  const p = now.getHours() * 60 + now.getMinutes(), moc = epMoc !== undefined ? epMoc : KT_CA.find(x => p >= x && p < x + 60);
   if (moc === undefined) return;
   const khoa = Utilities.formatDate(now, TZ, 'yyyyMMdd') + '-' + moc;
-  if (P_('KT_CA_LAST') === khoa) return;
+  if (epMoc === undefined && P_('KT_CA_LAST') === khoa) return;
   props.setProperty('KT_CA_LAST', khoa);
-  const ca = mo.filter(r => { const g = khungGio_(r, ngayPhieu_(r)); return r[C['Trạng thái']] === 'Chờ tiếp nhận' || (g && g.den >= t && g.tu <= t + 13 * H); });
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const hetCa = moc < 12 * 60 ? d0 + GIAO_CA[1] * 60e3 : d0 + (now.getHours() < 12 ? 0 : 86400e3) + GIAO_CA[0] * 60e3;   // ca ngày hết 19:30; ca đêm hết 07:30 (sau nửa đêm: cùng ngày)
+  const ca = mo.filter(r => { const g = khungGio_(r, ngayPhieu_(r)); return r[C['Trạng thái']] === 'Chờ tiếp nhận' || (g && g.den >= t && g.tu <= hetCa); });
   if (!ca.length && !henDs.length) return;
   const henTxt = henDs.length ? ' ⏳ ' + henDs.length + ' phiếu báo sớm đang hẹn báo (sớm nhất ' + hm(Math.min.apply(null, henDs.map(r => hd[r[0]].hen))) + ') – BOT tự chuyển khi đến giờ.' : '';
   const x = msgKiemTra_('RÀ SOÁT PHIẾU ĐẦU CA ' + (moc < 12 * 60 ? 'NGÀY' : 'ĐÊM') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM'),
-    'Các phiếu còn hiệu lực phục vụ trong ca (tính đến ' + hm(t + 13 * H) + ').' + henTxt, ca, ctx);
+    'Các phiếu còn hiệu lực phục vụ trong ca (đến hết ca ' + Utilities.formatDate(new Date(hetCa), TZ, 'HH:mm dd/MM') + ').' + henTxt, ca, ctx);
   x.ms.forEach(m => sendNoiBo_(m));
 }
 
@@ -2132,6 +2237,12 @@ function hangDoi_(nowMs) {
         }));
         sh.getRange(row, C['Zalo'] + 1).setValue(ok ? 'OK' : 'LỖI');
         log_(sh, row, 'Đến giờ hẹn báo – BOT chuyển Đội Cầu');
+        try {                                                                                     // v23b: báo nhóm hãng – KHÔNG kèm link nội bộ
+          const cbH = cbPhieu_(r).cb, dv = SVC_LIST.filter(([kk, t]) => r[C[t + ' - loại']]).map(([kk, t, ma]) => ma + ' ' + r[C[t + ' - loại']]).join(', ');
+          const tH = '📨 ' + cbH + ' · vị trí ' + pad2_(r[C['Cầu']]) + ': phiếu yêu cầu ' + id + (dv ? ' (' + dv + ')' : '') +
+            ' đã được chuyển Đội Cầu hành khách – đang chờ tiếp nhận.';
+          notifyHang_({ text: tH, styles: [{ start: 0, len: tH.indexOf(':'), st: ['b'] }] });
+        } catch (e) { console.error('Báo nhóm hãng: ' + e); }
         goc[id] = now; delete hd[id];
       } else if (!hd[id].tb) { moiTB.push(r); hd[id].tb = 1; }
     });
@@ -2147,4 +2258,118 @@ function hangDoi_(nowMs) {
     }
     ghiHD_(hd); PropertiesService.getScriptProperties().setProperty('NHAC_GOC', JSON.stringify(goc));
   } finally { lock.releaseLock(); }
+}
+
+
+/* ===================== 13. v23a – DỌN PHIẾU NHẮC CŨ (chạy tay 1 lần) =====================
+ * Chạy hàm xemPhieuCu  → chỉ ghi Nhật ký (Execution log), không gửi gì, không đổi gì.
+ * Chạy hàm xuLyPhieuCu → áp dụng:
+ *   A. Phiếu "Chờ tiếp nhận" còn sớm hơn mốc TOBT − 120 phút → đưa vào hàng đợi, ngừng nhắc; đến giờ BOT tự báo lại.
+ *   B. Phiếu đã đến giờ phục vụ, chưa hết giờ cấp → giữ nguyên, vẫn nhắc (cần tiếp nhận ngay).
+ *   C. Phiếu đã quá giờ đóng cấp mà vẫn "Chờ tiếp nhận" → NGỪNG NHẮC, gửi 1 tin danh sách kèm link
+ *      để Trực Đội xử lý: Hoàn thành (ghi thực tế) hoặc HỦY PHIẾU (cần PIN). Không tự đổi trạng thái.
+ */
+const docNgung_ = () => { try { return JSON.parse(P_('NHAC_NGUNG') || '{}'); } catch (e) { return {}; } };
+function xemPhieuCu() { return xuLyPhieuCu_(false); }
+function xuLyPhieuCu() { return xuLyPhieuCu_(true); }
+function xuLyPhieuCu_(apDung, giaoCa) {
+  const lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) { console.log('Hệ thống đang bận, chạy lại sau 1 phút.'); return; }
+  try {
+    const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
+    const from = Math.max(2, last - 800), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+    const now = Date.now(), homQua = parseD_(fmtD_(new Date())).getTime() - 86400e3;
+    const hd = docHD_(), ngung = docNgung_(), hm = t => Utilities.formatDate(new Date(t), TZ, 'HH:mm dd/MM');
+    const cho = v.map((r, i) => ({ r, row: from + i })).filter(o => o.r[0] && o.r[C['Trạng thái']] === 'Chờ tiếp nhận' && !hd[o.r[0]] && (giaoCa || !ngung[o.r[0]]));   // giao ca: nhắc lại cả phiếu quá giờ đã ngừng nhắc
+    const ctx = ctxKT_(cho.map(o => o.r)), A = [], B = [], Cq = [];
+    cho.forEach(o => {
+      const r = o.r, ngay = ngayPhieu_(r);
+      if (ngay && !isNaN(ngay) && parseD_(fmtD_(ngay)).getTime() < homQua) return;
+      const g = khungGio_(r, ngay), hen = henBao_(r, ctx) || 0;
+      if (g && g.den < now) Cq.push(Object.assign(o, { g }));
+      else if (hen > now + 60e3) A.push(Object.assign(o, { hen }));
+      else B.push(o);
+    });
+    const gio = x => { const t = String(x || '').match(/(\d{1,2}:\d{2})\s*$/); return t ? t[1] : ''; };
+    const dong = o => { const r = o.r, cp = cbPhieu_(r);
+      const dv = SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']] +
+        (gio(r[C[t + ' - từ']]) ? ' ' + gio(r[C[t + ' - từ']]) + (gio(r[C[t + ' - đến']]) ? '–' + gio(r[C[t + ' - đến']]) : '') : '')).join(', ');
+      return '✈️ Chuyến ' + cp.cb + ' (' + (cp.loai === 'Đến' ? 'Đến' : 'Đi') + ') · vị trí ' + pad2_(r[C['Cầu']]) + ' · ' + fmtD_(ngayPhieu_(r)) + (dv ? ' · ' + dv : '') + ' · phiếu ' + r[0]; };
+    console.log((apDung ? 'ÁP DỤNG' : 'XEM THỬ (chưa đổi gì)') + ' – tổng ' + (A.length + B.length + Cq.length) + ' phiếu đang nhắc');
+    console.log('A. Đưa vào hàng đợi (' + A.length + '):'); A.forEach(o => console.log('   ' + dong(o) + ' → báo lúc ' + hm(o.hen)));
+    console.log('B. Đang đến giờ – vẫn nhắc, cần tiếp nhận ngay (' + B.length + '):'); B.forEach(o => console.log('   ' + dong(o)));
+    console.log('C. Quá giờ đóng cấp – ngừng nhắc, Trực Đội xử lý (' + Cq.length + '):'); Cq.forEach(o => console.log('   ' + dong(o) + ' (hết giờ cấp ' + hm(o.g.den) + ')'));
+    if (!apDung) { console.log('→ Kiểm tra xong, chạy hàm xuLyPhieuCu để áp dụng.'); return; }
+    if (giaoCa && !A.length && !B.length && !Cq.length) { console.log('Giao ca: không có phiếu tồn cần nhắc.'); return; }
+
+    A.forEach(o => { hd[o.r[0]] = { hen: o.hen, tb: 1 }; log_(sh, o.row, 'Dọn phiếu cũ: xếp hàng đợi, báo lúc ' + hm(o.hen)); });
+    Cq.forEach(o => { if (!ngung[o.r[0]]) { ngung[o.r[0]] = now; log_(sh, o.row, (giaoCa ? 'Giao ca' : 'Dọn phiếu cũ') + ': quá giờ, ngừng nhắc – chờ Trực Đội xử lý'); } });
+    Object.keys(ngung).forEach(id => { if (now - ngung[id] > 7 * 86400e3) delete ngung[id]; });
+    ghiHD_(hd); PropertiesService.getScriptProperties().setProperty('NHAC_NGUNG', JSON.stringify(ngung));
+
+    const link = id => appUrl_() + '#tn=' + id + '&nv=' + staffKey_();
+    const m = new ZMsg_(), B0 = ['b'];
+    m.add((giaoCa ? '🔁 GIAO CA – PHIẾU TỒN CẦN CA NHẬN XỬ LÝ – ' : '🧹 DỌN PHIẾU NHẮC – ') + stamp_(), ['b', DO]);
+    if (!giaoCa || A.length) m.line().add('⏳ Chuyển hàng đợi (ngừng nhắc, BOT báo lại lúc TOBT − ' + Math.round(hangDoiGio_() * 60) + ' phút): ' + A.length + ' phiếu', B0);
+    if (!giaoCa || B.length) m.line().add('🔔 Đang đến giờ – cần tiếp nhận ngay: ' + B.length + ' phiếu', B0);
+    if (!giaoCa || Cq.length) m.line().add('⛔ Quá giờ cấp – đã ngừng nhắc, đề nghị Trực Đội xử lý: ' + Cq.length + ' phiếu', ['b', DO]);
+    if (giaoCa && B.length) {
+      m.line().add('🔔 PHIẾU ĐANG ĐẾN GIỜ – CA NHẬN TIẾP NHẬN NGAY:', ['b', DO]);
+      B.slice(0, 6).forEach(o => m.line().add('• ' + dong(o), B0).line().add('👉 ' + link(o.r[0])));
+      if (B.length > 6) m.line().add('… và ' + (B.length - 6) + ' phiếu khác – xem các tin nhắc 5 phút/lần.');
+    }
+    const msgs = [m];
+    for (let k = 0; k < Cq.length; k += 6) {
+      const x = new ZMsg_();
+      x.add('⛔ PHIẾU QUÁ GIỜ CHƯA XÁC NHẬN' + (Cq.length > 6 ? ' (' + (k / 6 + 1) + '/' + Math.ceil(Cq.length / 6) + ')' : ''), ['b', DO]);
+      Cq.slice(k, k + 6).forEach(o => x.line().add('• ' + dong(o) + ' · hết giờ ' + hm(o.g.den), B0).line().add('👉 ' + link(o.r[0])));
+      x.line().add('Đã cấp: bấm 🏁 Hoàn thành, ghi giờ thực tế. Không cấp: HỦY PHIẾU (cần PIN).');
+      msgs.push(x);
+    }
+    msgs.forEach(x => sendNoiBo_(x));
+    console.log('Đã áp dụng và gửi ' + msgs.length + ' tin vào nhóm Đội CA.');
+  } finally { lock.releaseLock(); }
+}
+
+
+/** v23f – Chạy tay: gửi lại tin "RÀ SOÁT PHIẾU ĐẦU CA" cho ca đang trực (tính tới thời điểm bấm Run). */
+function guiLaiRaSoatDauCa() {
+  const now = new Date(), p = now.getHours() * 60 + now.getMinutes();
+  const moc = (p >= GIAO_CA[0] - 30 && p < GIAO_CA[1] - 30) ? KT_CA[0] : KT_CA[1];   // 07:00–18:59: ca ngày; còn lại: ca đêm
+  kiemTraLo_(now, moc);
+  console.log('Đã gửi lại tin rà soát ' + (moc < 12 * 60 ? 'CA NGÀY' : 'CA ĐÊM') + ' lúc ' + Utilities.formatDate(now, TZ, 'HH:mm dd/MM') + ' (nếu ca không có phiếu nào thì BOT không gửi).');
+}
+
+
+/** v23h: phiếu "Đã tiếp nhận" quá giờ đóng cấp mà ERP chưa có → gom theo NV, kèm link để bấm Hoàn thành / Hủy */
+function guiChuaHoanThanh_(now) {
+  now = now || new Date();
+  const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
+  const v = sh.getRange(2, 1, last - 1, HEADERS.length).getValues(), ad = ngayApDung_(), t = now.getTime();
+  const ds = v.filter(r => r[0] && r[C['Trạng thái']] === 'Đã tiếp nhận' && r[1] instanceof Date && r[1] >= ad)
+    .filter(r => { const g = khungGio_(r, ngayPhieu_(r)); return g && g.den < t; });
+  if (!ds.length) return;
+  const link = id => appUrl_() + '#tn=' + id + '&nv=' + staffKey_(), hm = x => Utilities.formatDate(new Date(x), TZ, 'HH:mm dd/MM');
+  const theoNV = {}; ds.forEach(r => { const n = String(r[C['NV được phân công']] || r[C['NV tiếp nhận']] || 'Chưa ghi NV').trim(); (theoNV[n] = theoNV[n] || []).push(r); });
+  const dong = [];
+  Object.keys(theoNV).sort().forEach(n => {
+    dong.push({ nv: n });
+    theoNV[n].forEach(r => { const cp = cbPhieu_(r), g = khungGio_(r, ngayPhieu_(r));
+      dong.push({ r, txt: '✈️ ' + cp.cb + ' · vị trí ' + pad2_(r[C['Cầu']]) + ' · hết giờ ' + hm(g.den) + ' · phiếu ' + r[0] }); });
+  });
+  const msgs = []; let m = null, dem = 0, phan = 0;
+  const moi = () => { m = new ZMsg_(); phan++; dem = 0;
+    m.add('📝 PHIẾU CHƯA HOÀN THÀNH – ERP CHƯA CÓ BẢN GHI: ' + ds.length + ' phiếu' + (phan > 1 ? ' (tiếp ' + phan + ')' : ''), ['b', DO]); msgs.push(m); };
+  moi();
+  dong.forEach(x => {
+    if (x.nv) { if (dem >= 6) moi(); m.line().add('👤 ' + x.nv + ':', ['b']); return; }
+    if (dem >= 7) { moi(); }
+    m.line().add('• ' + x.txt).line().add('   👉 ' + link(x.r[0])); dem++;
+  });
+  m.line().add('Đã cấp: nhập ERP module 07 (hệ thống tự Hoàn thành trong vòng 1 giờ) hoặc bấm 🏁 Hoàn thành. Không cấp: HỦY PHIẾU (cần PIN).');
+  const xl = new ZMsg_();                                                       // v23i: link xử lý hàng loạt cho Trực Đội
+  xl.add('🧰 TRỰC ĐỘI XỬ LÝ HÀNG LOẠT ' + ds.length + ' phiếu tồn', ['b', DO]);
+  xl.line().add('Mở link → tích chọn → 🏁 Hoàn thành (phiếu đã cấp) hoặc ⛔ Không thực hiện (phiếu không cấp, nhập PIN 1 lần).');
+  for (let k = 0; k < ds.length; k += 15) xl.line().add('👉 ' + (ds.length > 15 ? 'Nhóm ' + (k / 15 + 1) + ': ' : '')).add(appUrl_() + '#xl=' + ds.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
+  msgs.push(xl);
+  msgs.forEach(x => sendNoiBo_(x));
 }
