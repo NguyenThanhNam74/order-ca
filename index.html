@@ -1107,5 +1107,115 @@ if(!LANG || !tuLinkTiepNhan){
   $("langOv").style.display="flex";
 }
 </script>
+<!-- v27: TRANG QUẢN TRỊ (#admin) – xem lịch sử tất cả phiếu, tìm theo số hiệu CB / thời gian yêu cầu -->
+<style>
+#adm{position:fixed;inset:0;z-index:100;background:#f2f5f9;display:none;flex-direction:column;font-size:13.5px;color:var(--txt)}
+#adm .ah{background:var(--navy);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#adm .ah b{font-size:16px}#adm .ah .sp{flex:1}
+#adm .ah button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:6px 12px;font-family:inherit;font-size:13px}
+#adm .lg{max-width:360px;margin:60px auto;background:#fff;border-radius:14px;padding:22px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+#adm .lg h3{margin:0 0 14px;color:var(--navy)}#adm input,#adm select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px;background:#fff}
+#adm .lg input{width:100%;box-sizing:border-box;margin-bottom:10px;padding:11px}
+#adm .lg button,#adm .fb .go{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;font-family:inherit;font-size:14px}
+#adm .lg button{width:100%;padding:12px}#adm .err{color:var(--warn);margin-top:8px;min-height:18px}
+#adm .fb{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#fff;border-bottom:1px solid var(--line)}
+#adm .fb label{font-size:12px;color:var(--mut);display:inline;margin:0}#adm .fb input,#adm .fb select{width:auto;margin:0}#adm .fb #aQ{min-width:260px;flex:1}
+#adm .fb .x{background:#fff;color:var(--navy);border:1px solid var(--blue);border-radius:8px;padding:8px 12px;font-family:inherit;font-size:13px}
+#adm .sm{padding:6px 14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;color:var(--mut)}
+#adm .chip{border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid transparent}
+#adm .tw{flex:1;overflow:auto;margin:0 14px 14px;background:#fff;border-radius:10px;border:1px solid var(--line)}
+#adm table{border-collapse:collapse;width:100%;min-width:1500px}
+#adm th{position:sticky;top:0;background:#e6eef8;color:var(--navy);text-align:left;padding:8px;font-size:12.5px;white-space:nowrap;cursor:pointer;z-index:1;border-bottom:2px solid #c9d7ea}
+#adm td{padding:7px 8px;border-bottom:1px solid #edf0f4;vertical-align:top}
+#adm tr.r:hover td{background:#f6f9fe;cursor:pointer}#adm tr.r.open td{background:#eef4fc}
+#adm td.n{white-space:nowrap}#adm .cb{font-weight:700;color:var(--navy)}
+#adm .st{border-radius:6px;padding:2px 7px;font-size:12px;font-weight:700;white-space:nowrap}
+#adm tr.dt td{background:#fbfcfe;padding:12px 16px}#adm .dg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 18px}
+#adm .dg div b{color:var(--mut);font-weight:600}#adm pre{white-space:pre-wrap;font-family:inherit;margin:8px 0 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto}
+</style>
+<div id="adm">
+  <div class="ah"><b>🛡️ QUẢN TRỊ – Lịch sử phiếu yêu cầu dịch vụ phụ trợ</b><span class="sp"></span><span id="aUser"></span>
+    <button type="button" id="aOut" style="display:none" onclick="admOut()">Đăng xuất</button><button type="button" onclick="admClose()">✕ Đóng</button></div>
+  <div class="lg" id="aLg"><h3>Đăng nhập quản trị viên</h3>
+    <input id="aU" placeholder="Tài khoản" autocomplete="username"><input id="aP" type="password" placeholder="Mật khẩu" autocomplete="current-password">
+    <button type="button" id="aBtn" onclick="admLogin()">Đăng nhập</button><div class="err" id="aErr"></div>
+    <div class="hint">Chỉ dành cho quản trị viên ứng dụng. Sai 5 lần sẽ bị khóa 15 phút.</div></div>
+  <div id="aMain" style="display:none;flex:1;flex-direction:column;min-height:0">
+    <div class="fb">
+      <input id="aQ" placeholder="🔎 Số hiệu CB (VD: TK252, VN384), mã phiếu, hãng, số ĐK tàu, tên / số thẻ, NV…" onkeydown="if(event.key==='Enter')admTim()">
+      <label>Lọc theo</label><select id="aTheo"><option value="gui">Thời gian yêu cầu</option><option value="ngay">Ngày phục vụ</option></select>
+      <label>Từ</label><input type="date" id="aTu"><label>đến</label><input type="date" id="aDen">
+      <select id="aTT"><option value="">Mọi trạng thái</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Không thực hiện</option><option>Hủy</option><option>Báo ảo</option><option>Đã sửa</option></select>
+      <button type="button" class="go" onclick="admTim()">Tìm</button>
+      <button type="button" class="x" onclick="admNhanh(0)">Hôm nay</button><button type="button" class="x" onclick="admNhanh(6)">7 ngày</button><button type="button" class="x" onclick="admNhanh(29)">30 ngày</button><button type="button" class="x" onclick="admNhanh(-1)">Tất cả</button>
+      <button type="button" class="x" onclick="admCsv()">⬇️ Xuất Excel (CSV)</button>
+    </div>
+    <div class="sm" id="aSum"></div>
+    <div class="tw"><table><thead><tr id="aHead"></tr></thead><tbody id="aBody"></tbody></table></div>
+  </div>
+</div>
+<script>
+const ADM_SS="ca_admin_tok";
+const admE=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ADM_ST={"Chờ tiếp nhận":["#fff3e0","#e65100"],"Đã tiếp nhận":["#e3f2fd","#1565c0"],"Hoàn thành":["#e8f5e9","#2e7d32"],"Hủy":["#fdecea","#c62828"],"Không thực hiện":["#fdecea","#ad1457"],"Báo ảo":["#f3e5f5","#6a1b9a"],"Đã sửa":["#eceff1","#455a64"]};
+const ADM_COL=[["id","Mã phiếu"],["gui","Thời gian yêu cầu"],["ngay","Ngày PV"],["cau","Vị trí"],["hang","Hãng"],["cbDen","CB đến"],["cbDi","CB đi"],["dv","Dịch vụ yêu cầu"],["hoTen","Người yêu cầu"],["trangThai","Trạng thái"],["nv","Tiếp nhận"],["pc","NV phân công"],["ttDv","Thực tế cấp"],["erp","ERP đối khớp"],["lyDo","Lý do hủy / sửa / không TH"]];
+let admData=[], admSort={k:"",d:1}, admOpen="";
+const admTok=()=>{ try{ return sessionStorage.getItem(ADM_SS)||""; }catch(e){ return ""; } };
+function openAdmin(){ $("adm").style.display="flex"; const lo=$("langOv"); if(lo) lo.style.display="none"; document.body.style.overflow="hidden";
+  if(admTok()){ admShow(true); if(!$("aTu").value) admNhanh(6); else admTim(); } else { admShow(false); setTimeout(()=>$("aU").focus(),50); } }
+function admShow(on){ $("aLg").style.display=on?"none":"block"; $("aMain").style.display=on?"flex":"none"; $("aOut").style.display=on?"":"none";
+  let u=""; try{ u=sessionStorage.getItem(ADM_SS+"_u")||""; }catch(e){} $("aUser").textContent=on&&u?"👤 "+u:""; }
+function admClose(){ $("adm").style.display="none"; document.body.style.overflow=""; history.replaceState(null,"",location.pathname+location.search); }
+async function admLogin(){
+  const u=$("aU").value.trim(), p=$("aP").value; if(!u||!p){ $("aErr").textContent="Nhập tài khoản và mật khẩu."; return; }
+  $("aBtn").disabled=true; $("aErr").textContent="Đang kiểm tra…";
+  const r=await api({action:"adminLogin",user:u,pass:p}).catch(()=>({ok:false,msg:"Không kết nối được máy chủ."}));
+  $("aBtn").disabled=false; $("aP").value="";
+  if(!r.ok){ $("aErr").textContent=r.msg||r.error||"Đăng nhập không thành công."; return; }
+  try{ sessionStorage.setItem(ADM_SS,r.tok); sessionStorage.setItem(ADM_SS+"_u",r.user); }catch(e){}
+  $("aErr").textContent=""; admShow(true); admNhanh(6);
+}
+async function admOut(){ const t=admTok(); try{ sessionStorage.removeItem(ADM_SS); }catch(e){} if(t) api({action:"adminLogout",tok:t}).catch(()=>{}); admData=[]; $("aBody").innerHTML=""; admShow(false); }
+const admYmd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function admNhanh(n){ if(n<0){ $("aTu").value=""; $("aDen").value=""; } else { const d=new Date(); $("aDen").value=admYmd(d); d.setDate(d.getDate()-n); $("aTu").value=admYmd(d); } admTim(); }
+async function admTim(){
+  $("aSum").textContent="⏳ Đang tải…";
+  const r=await api({action:"adminList",tok:admTok(),q:$("aQ").value.trim(),tu:$("aTu").value,den:$("aDen").value,theo:$("aTheo").value,tt:$("aTT").value}).catch(()=>({ok:false,msg:"Không kết nối được máy chủ."}));
+  if(!r.ok){ if(/^ADMIN_/.test(r.error||"")&&r.error!=="ADMIN_OFF"){ try{ sessionStorage.removeItem(ADM_SS); }catch(e){} admShow(false); $("aErr").textContent=r.msg||""; return; } $("aSum").textContent="⚠️ "+(r.msg||r.error); return; }
+  admData=r.items||[]; admOpen="";
+  $("aSum").innerHTML=`<b style="color:var(--txt)">${r.khop}</b> phiếu khớp / ${r.tong} phiếu trong sổ`+(r.catBot?` – hiển thị ${admData.length} phiếu mới nhất, thu hẹp điều kiện để xem hết`:"")+" · "+
+    Object.entries(r.dem||{}).sort((a,b)=>b[1]-a[1]).map(([k,v])=>{ const c=ADM_ST[k]||["#eee","#333"]; return `<span class="chip" style="background:${c[0]};color:${c[1]}" onclick="$('aTT').value='${admE(k)}';admTim()">${admE(k)}: ${v}</span>`; }).join(" ");
+  admVe();
+}
+function admVe(){
+  $("aHead").innerHTML="<th>#</th>"+ADM_COL.map(([k,t])=>`<th onclick="admXep('${k}')">${t}${admSort.k===k?(admSort.d>0?" ▲":" ▼"):""}</th>`).join("");
+  let ds=admData.slice(); if(admSort.k){ const k=admSort.k, dt=x=>{ const m=String(x||"").match(/(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2}))?/); return m?m[3]+m[2]+m[1]+(m[4]||"00")+(m[5]||"00"):String(x||""); };
+    ds.sort((a,b)=>{ let x=a[k],y=b[k]; if(k==="gui"||k==="ngay"){ x=dt(x); y=dt(y); } else if(k==="cau"){ x=+x||0; y=+y||0; return (x-y)*admSort.d; } return String(x??"").localeCompare(String(y??""),"vi")*admSort.d; }); }
+  if(!ds.length){ $("aBody").innerHTML=`<tr><td colspan="${ADM_COL.length+1}" style="text-align:center;padding:30px;color:var(--mut)">Không có phiếu nào khớp điều kiện tìm.</td></tr>`; return; }
+  $("aBody").innerHTML=ds.map((o,i)=>{ const c=ADM_ST[o.trangThai]||["#eee","#333"];
+    const row=`<tr class="r${admOpen===o.id?" open":""}" onclick="admMo('${admE(o.id)}')"><td>${i+1}</td><td class="n"><b>${admE(o.id)}</b></td><td class="n">${admE(o.gui)}</td><td class="n">${admE(o.ngay)}</td><td>${admE(o.cau)}</td><td>${admE(o.hang)}</td>
+      <td class="n cb">${admE(o.cbDen)}</td><td class="n cb">${admE(o.cbDi)}${o.ta?`<div style="font-weight:400;color:var(--mut);font-size:11.5px">🔄 ${admE(o.ta)}</div>`:""}</td><td style="min-width:230px">${admE(o.dv)}</td>
+      <td style="min-width:150px">${admE(o.hoTen)}<div style="color:var(--mut);font-size:12px">${admE([o.soThe,o.donVi].filter(Boolean).join(" · "))}</div></td>
+      <td><span class="st" style="background:${c[0]};color:${c[1]}">${admE(o.trangThai)}</span></td><td style="min-width:130px">${admE(o.nv)}<div style="color:var(--mut);font-size:12px">${admE(o.tgTN)}</div></td><td>${admE(o.pc)}</td>
+      <td style="min-width:180px">${admE(o.ttDv)}</td><td style="max-width:220px">${admE(o.erp)}</td><td style="max-width:240px">${admE(o.lyDo)}</td></tr>`;
+    if(admOpen!==o.id) return row;
+    const f=(l,v)=>v?`<div><b>${l}:</b> ${admE(v)}</div>`:"";
+    return row+`<tr class="dt"><td></td><td colspan="${ADM_COL.length}"><div class="dg">${f("Vai trò",o.vaiTro)}${f("Điện thoại",o.dt)}${f("Số ĐK / loại tàu",[o.soDK,o.loaiTB].filter(Boolean).join(" · "))}${f("Turnaround",o.ta)}${f("Ghi chú",o.ghiChu)}${f("Thay thế cho",o.thayThe)}${f("ACDM đổi vị trí",o.doiVT)}${f("Chênh lệch phiếu / thực tế",o.chenhLech)}
+      ${/^https?:\/\//.test(o.anhThe||"")?`<div><b>Ảnh thẻ:</b> <a href="${admE(o.anhThe)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">mở ảnh</a></div>`:f("Ảnh thẻ",o.anhThe)}</div>
+      <div style="margin-top:8px"><b style="color:var(--navy)">🕘 Lịch sử phiếu</b></div><pre>${admE(o.lichSu||"(chưa có)")}</pre></td></tr>`; }).join("");
+}
+function admXep(k){ admSort=admSort.k===k?{k,d:-admSort.d}:{k,d:1}; admVe(); }
+function admMo(id){ admOpen=admOpen===id?"":id; admVe(); }
+function admCsv(){
+  if(!admData.length){ toast("Chưa có dữ liệu để xuất.","#c62828"); return; }
+  const cols=[...ADM_COL,["ta","Turnaround"],["soThe","Số thẻ"],["donVi","Đơn vị"],["vaiTro","Vai trò"],["dt","Điện thoại"],["tgTN","Thời gian tiếp nhận"],["soDK","Số ĐK tàu"],["loaiTB","Loại tàu"],["ghiChu","Ghi chú"],["thayThe","Thay thế cho"],["doiVT","ACDM đổi vị trí"],["chenhLech","Chênh lệch"],["lichSu","Lịch sử"]];
+  const q=v=>{ v=String(v??""); if(/^[=+\-@]/.test(v)) v="'"+v; return '"'+v.replace(/"/g,'""')+'"'; };
+  const csv="\ufeff"+[cols.map(c=>q(c[1])).join(","),...admData.map(o=>cols.map(c=>q(o[c[0]])).join(","))].join("\r\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"})); a.download="LichSuPhieu_"+admYmd(new Date())+".csv"; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
+}
+$("aP").addEventListener("keydown",e=>{ if(e.key==="Enter") admLogin(); });
+if(/^#admin\b/.test(location.hash)) setTimeout(openAdmin,0);
+window.addEventListener("hashchange",()=>{ if(/^#admin\b/.test(location.hash)) openAdmin(); });
+</script>
 </body>
 </html>

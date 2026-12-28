@@ -181,6 +181,7 @@ function handle_(d) {
   if (staff && String(d.k || '') !== staffKey_())
     return { ok: false, error: 'NO_STAFF', msg: 'Máy này chưa mở chức năng tiếp nhận. Bấm link tiếp nhận trong tin BOT (nhóm CA4 / Trực Đội) một lần.' };
   if (d.action === 'staffCheck') return { ok: true };
+  if (/^admin/.test(d.action || '')) return admin_(d);                 // v27: trang quản trị (#admin) – tài khoản + mật khẩu
   switch (d.action) {
     case 'scan':    return scanCard_(d.anhThe);
     case 'danhMuc': return { ok: true, dien: TB_DANH_MUC.dien, khi: TB_DANH_MUC.khi };
@@ -2556,4 +2557,90 @@ function guiChuaHoanThanh_(now) {
   for (let k = 0; k < ds.length; k += 15) xl.line().add('👉 ' + (ds.length > 15 ? 'Nhóm ' + (k / 15 + 1) + ': ' : '')).add(appUrl_() + '#xl=' + ds.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
   msgs.push(xl);
   msgs.forEach(x => sendNoiBo_(x));
+}
+
+
+/* ======================= 13. QUẢN TRỊ VIÊN (v27 – 28/12/2026) ======================= */
+/**
+ * Trang quản trị: https://phutro-nia.pages.dev/#admin – xem lịch sử TẤT CẢ phiếu dạng bảng, tìm theo số hiệu CB / thời gian yêu cầu.
+ * Cài mật khẩu (chỉ anh – chủ script): Script Properties → thêm ADMIN_USER (VD: admin) và ADMIN_PASS (mật khẩu ≥ 8 ký tự)
+ *   → chạy hàm datMatKhauAdmin() một lần: mật khẩu được mã hóa vào ADMIN_HASH, ADMIN_PASS bị xóa. Đổi mật khẩu: làm lại y như vậy.
+ * Sai 5 lần → khóa 15 phút. Phiên đăng nhập 6 giờ (giới hạn của Google Cache). Chỉ đọc – không sửa được phiếu từ trang này.
+ */
+const AD_SAI_TOI_DA = 5, AD_KHOA_GIAY = 900, AD_PHIEN_GIAY = 21600, AD_MAX = 2000;
+const bamAdmin_ = (u, p) => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, uqSalt_() + '|ADMIN|' + tenChuan_(u) + '|' + String(p)));
+function datMatKhauAdmin() {
+  const pr = PropertiesService.getScriptProperties(), u = String(pr.getProperty('ADMIN_USER') || 'admin').trim(), p = pr.getProperty('ADMIN_PASS');
+  if (!p) { if (pr.getProperty('ADMIN_HASH')) return console.log('Đã có mật khẩu quản trị (tài khoản: ' + u + '). Muốn đổi: thêm ADMIN_PASS rồi chạy lại.'); throw new Error('Chưa có ADMIN_PASS trong Script Properties'); }
+  if (String(p).length < 8) throw new Error('Mật khẩu quản trị cần ít nhất 8 ký tự');
+  pr.setProperty('ADMIN_USER', u); pr.setProperty('ADMIN_HASH', bamAdmin_(u, p)); pr.deleteProperty('ADMIN_PASS');
+  pr.setProperty('ADMIN_VER', String(Date.now()));                      // đổi mật khẩu → mọi phiên cũ hết hiệu lực
+  console.log('Đã cài mật khẩu quản trị cho tài khoản "' + u + '" (ADMIN_PASS đã xóa).');
+}
+function admin_(d) {
+  if (P_('ADMIN_PASS')) { try { datMatKhauAdmin(); } catch (e) { console.warn(e.message); } }
+  const cache = CacheService.getScriptCache(), ver = P_('ADMIN_VER') || '0';
+  if (!P_('ADMIN_HASH')) return { ok: false, error: 'ADMIN_OFF', msg: 'Chưa cài tài khoản quản trị (ADMIN_USER / ADMIN_PASS trong Script Properties).' };
+  if (d.action === 'adminLogin') {
+    const sai = +(cache.get('adSai') || 0);
+    if (sai >= AD_SAI_TOI_DA) return { ok: false, error: 'ADMIN_KHOA', msg: 'Sai quá ' + AD_SAI_TOI_DA + ' lần – trang quản trị bị khóa 15 phút.' };
+    const u = String(d.user || '').trim();
+    if (tenChuan_(u) !== tenChuan_(P_('ADMIN_USER') || 'admin') || bamAdmin_(u, d.pass || '') !== P_('ADMIN_HASH')) {
+      cache.put('adSai', String(sai + 1), AD_KHOA_GIAY); console.warn('Đăng nhập quản trị sai (lần ' + (sai + 1) + ')');
+      return { ok: false, error: 'ADMIN_SAI', msg: 'Sai tài khoản hoặc mật khẩu (còn ' + (AD_SAI_TOI_DA - sai - 1) + ' lần thử).' };
+    }
+    cache.remove('adSai');
+    const tok = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+    cache.put('adTok_' + tok, ver, AD_PHIEN_GIAY);
+    return { ok: true, tok: tok, user: P_('ADMIN_USER') || 'admin', hetHan: AD_PHIEN_GIAY };
+  }
+  if (!d.tok || cache.get('adTok_' + d.tok) !== ver) return { ok: false, error: 'ADMIN_HET', msg: 'Phiên quản trị đã hết hạn – đăng nhập lại.' };
+  if (d.action === 'adminLogout') { cache.remove('adTok_' + d.tok); return { ok: true }; }
+  if (d.action === 'adminList') return adminList_(d);
+  return { ok: false, error: 'Lệnh quản trị không hợp lệ' };
+}
+/** d.q: số hiệu CB / mã phiếu / hãng / số ĐK / tên – số thẻ; d.tu, d.den: yyyy-MM-dd; d.theo: 'gui' (thời gian yêu cầu) | 'ngay' (ngày phục vụ); d.tt: trạng thái */
+function adminList_(d) {
+  const sh = getSheet_(), n = sh.getLastRow() - 1; if (n < 1) return { ok: true, items: [], tong: 0, khop: 0 };
+  const v = sh.getRange(2, 1, n, HEADERS.length).getValues();
+  const ngayMs = x => { if (!x) return NaN; const m = String(x).match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], m[2] - 1, +m[3]).getTime() : NaN; };
+  const tu = ngayMs(d.tu), den = ngayMs(d.den) + 86400000, theo = d.theo === 'ngay' ? 'ngay' : 'gui';
+  const q = String(d.q || '').trim(), qn = normCb_(q), qt = tenChuan_(q);
+  const tt = String(d.tt || '').trim();
+  const thoiGian = r => {                                             // mốc lọc theo ngày (ms, giờ VN)
+    if (theo === 'gui') return r[1] instanceof Date ? r[1].getTime() : NaN;
+    const x = r[C['Ngày phục vụ']]; if (x instanceof Date) return x.getTime();
+    const m = String(x || '').match(/^(\d{2})\/(\d{2})\/(\d{4})/); return m ? new Date(+m[3], m[2] - 1, +m[1]).getTime() : NaN;
+  };
+  const khopQ = r => {
+    if (!q) return true;
+    const ma = [r[0], r[C['CB đến']], r[C['CB đi']], r[C['Turnaround']], r[C['Số ĐK tàu bay']], r[C['Số thẻ']]].map(normCb_);
+    if (qn && ma.some(x => x && x.indexOf(qn) >= 0)) return true;
+    return [r[C['Hãng']], r[C['Họ tên người yêu cầu']], r[C['Đơn vị (trên thẻ)']], r[C['NV tiếp nhận']], r[C['NV được phân công']]].some(x => tenChuan_(x).indexOf(qt) >= 0);
+  };
+  const loc = v.filter(r => {
+    if (!r[0]) return false;
+    if (tt && String(r[C['Trạng thái']]) !== tt) return false;
+    if (!isNaN(tu) || !isNaN(den)) { const t = thoiGian(r); if (isNaN(t) || (!isNaN(tu) && t < tu) || (!isNaN(den) && t >= den)) return false; }
+    return khopQ(r);
+  });
+  const fT = x => x instanceof Date ? Utilities.formatDate(x, TZ, 'dd/MM/yyyy HH:mm') : String(x || '');
+  const hm = x => x instanceof Date ? Utilities.formatDate(x, TZ, 'HH:mm') : String(x || '').replace(/^.*(\d{2}:\d{2}).*$/, '$1');
+  const dv = (r, t, ma, pre) => {
+    const l = r[C[pre + t + ' - loại']]; if (!l) return '';
+    if (t === 'Nước') return ma + ' ' + l + (r[C[pre + 'Nước - lượng']] ? ' ' + r[C[pre + 'Nước - lượng']] + ' ' + (r[C[pre ? 'TT Nước - ĐV' : 'Nước - ĐV lượng']] || '') : '');
+    return ma + ' ' + l + (r[C[pre + t + ' - từ']] ? ' ' + hm(r[C[pre + t + ' - từ']]) + '–' + hm(r[C[pre + t + ' - đến']]) : '') + (!pre && r[C[t + ' - thiết bị']] ? ' (' + r[C[t + ' - thiết bị']] + ')' : '');
+  };
+  const dvs = (r, pre) => [dv(r, 'Điện', 'GPU', pre), dv(r, 'Khí', 'PCA', pre), dv(r, 'Nước', 'PWS', pre)].filter(String).join(' · ');
+  const dem = {}; loc.forEach(r => { const s = String(r[C['Trạng thái']] || ''); dem[s] = (dem[s] || 0) + 1; });
+  const items = loc.slice().sort((a, b) => (b[1] instanceof Date ? b[1].getTime() : 0) - (a[1] instanceof Date ? a[1].getTime() : 0)).slice(0, AD_MAX).map(r => ({
+    id: r[0], gui: fT(r[1]), ngay: fmtD_(r[C['Ngày phục vụ']]), cau: r[C['Cầu']], hang: r[C['Hãng']],
+    cbDen: r[C['CB đến']], cbDi: r[C['CB đi']], ta: r[C['Turnaround']] || '', soDK: r[C['Số ĐK tàu bay']], loaiTB: r[C['Loại tàu bay']],
+    dv: dvs(r, ''), ttDv: dvs(r, 'TT '), hoTen: r[C['Họ tên người yêu cầu']], soThe: r[C['Số thẻ']], donVi: r[C['Đơn vị (trên thẻ)']],
+    vaiTro: r[C['Vai trò']], dt: r[C['Điện thoại']], trangThai: r[C['Trạng thái']], nv: r[C['NV tiếp nhận']], tgTN: fT(r[C['Thời gian tiếp nhận']]),
+    pc: r[C['NV được phân công']], lyDo: r[C['Lý do (hủy/sửa/không TH)']], thayThe: r[C['Thay thế cho']], ghiChu: r[C['Ghi chú']],
+    doiVT: r[C['ACDM đổi vị trí']], chenhLech: r[C['Chênh lệch phiếu/thực tế']], erp: r[C['ERP đối khớp']], anhThe: r[C['Ảnh thẻ (link)']],
+    lichSu: String(r[C['Lịch sử']] || '')
+  }));
+  return { ok: true, items: items, tong: n, khop: loc.length, dem: dem, catBot: loc.length > AD_MAX };
 }
