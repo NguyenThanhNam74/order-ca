@@ -190,6 +190,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
       <div><small>Đăng ký tàu</small><b id="iSoDK">—</b></div><div><small>Mã hãng</small><b id="iHang">—</b></div>
       <div><small>Vị trí đỗ</small><b id="iCau">—</b></div>
     </div>
+    <div id="iTA" style="display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:#e8f0fb;color:#0b3a6e;font-weight:700"></div>
     <div class="tbdown" id="tbDown"></div>
     <button type="button" class="btn btn-sm btn-ghost" style="margin-top:10px" id="manualBtn">✏️ Không có trong danh sách – nhập tay</button>
     <div id="manualBox" style="display:none">
@@ -403,7 +404,7 @@ document.querySelectorAll(".up2").forEach(i=>i.addEventListener("input",()=>i.va
 /* ---------- Chuyến bay từ ACDM: chọn vị trí đỗ → liệt kê chuyến ---------- */
 let selFl=null, flItems=[];
 function setInfo(f){
-  selFl=f; $("iRoute").textContent=f&&f.route||"—"; $("iLoaiTB").textContent=f&&f.loaiTB||"—"; $("iSoDK").textContent=f&&f.soDK||"—";
+  selFl=f; const taB=$("iTA"); if(taB){ taB.style.display=f&&f.ta?"block":"none"; taB.textContent=f&&f.ta?"🔄 Turnaround (cùng tàu "+(f.soDK||"")+"): "+f.ta:""; } $("iRoute").textContent=f&&f.route||"—"; $("iLoaiTB").textContent=f&&f.loaiTB||"—"; $("iSoDK").textContent=f&&f.soDK||"—";
   $("iHang").textContent=f&&(f.hang||f.cb.slice(0,2))||"—"; $("iCau").textContent=$("cau").value?String($("cau").value).padStart(2,"0"):"—";
 }
 function updLabel(n){ $("flLabel").firstChild.textContent=`Số hiệu chuyến bay ${$("loaiChuyen").value==="Đến"?"đến":"đi"}${n!=null?" ("+n+")":""} `; }
@@ -440,7 +441,7 @@ async function loadFlights(){
     if(!r.ok) throw new Error(r.error);
     flItems=r.items; updLabel(r.items.length); showDown(r.trangThaiTB);
     $("flMsg").textContent=(r.warn?"⚠️ "+r.warn+" – đang dùng lịch bay dự phòng. ":"")+(r.capNhat?"Lịch bay ACDM cập nhật "+r.capNhat+". ":"")+(r.items.length?"Chạm để chọn chuyến:":"Không có chuyến bay tại vị trí này – bấm “nhập tay”.");
-    $("flList").innerHTML=r.items.map((f,i)=>`<button type="button" data-i="${i}"><span><span class="fno">${f.cb}</span> <small>${f.route}</small><br><small>${[f.soDK,f.loaiTB].filter(Boolean).join(" · ")}</small></span><b>${f.gio||""}</b></button>`).join("");
+    $("flList").innerHTML=r.items.map((f,i)=>`<button type="button" data-i="${i}"><span><span class="fno">${f.cb}</span> <small>${f.route}</small><br><small>${[f.soDK,f.loaiTB].filter(Boolean).join(" · ")}</small>${f.ta?`<br><small style="color:#0b3a6e;font-weight:700">🔄 ${f.ta}</small>`:""}</span><b>${f.gio||""}</b></button>`).join("");
     $("flList").style.display=r.items.length?"block":"none";
     $("flList").querySelectorAll("button").forEach(b=>b.onclick=()=>{
       $("flList").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
@@ -537,7 +538,7 @@ $("sendBtn").onclick = async () => {
     if (!ONLINE){ id="DEMO-"+String(Date.now()).slice(-4); const d=ls(DKEY)||[]; d.unshift(toItem(p,id)); ls(DKEY,d.slice(0,30)); }
     else { let r=await api(p);
       if(r.canXacNhan){ if(!hoiSom(r)) return toast("Chưa gửi – kiểm tra lại chuyến bay đã chọn.","#ef6c00"); p.xacNhanSom=true; r=await api(p); }
-      if(!r.ok) throw new Error(r.error); id=r.orderId; hen=r.henBao?{gio:r.henBao,phut:r.henPhut||120}:""; }
+      if(!r.ok) throw new Error(r.error); id=r.orderId; hen=r.henBao?{gio:r.henBao,phut:r.henPhut||120}:(r.gop?{gop:r.gopMsg}:""); }
     remember(p.clientId); showOK(id,hen); if(editing){ toast("Đã sửa: "+editing.id+" → "+id,"#2e7d32"); cancelEdit(true); }
   }catch(e){
     if(!editing && (!navigator.onLine||/fetch|network|load/i.test(e.message))){ enqueue(p); remember(p.clientId); toast("Mất kết nối – phiếu đã lưu trên máy, sẽ TỰ GỬI khi có mạng.","#ef6c00"); }
@@ -648,6 +649,7 @@ function renderCard(o, mode){
       `<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="doneOrder('${o.id}')">🏁 Hoàn thành</button>`+
       `<button class="btn btn-sm" style="background:#c62828;color:#fff;border-color:#c62828;font-weight:800" title="Hủy phiếu do: Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">HỦY PHIẾU</button>`; }
   const notes=[];
+  if(o.ta) notes.push(["","🔄 Turnaround: "+o.ta]);
   if(o.thayThe) notes.push(["","✏️ Thay thế cho "+o.thayThe]);
   if(o.doiVT) notes.push(["warn",/^Ngoài cầu/.test(o.doiVT)?"🔀 ACDM chuyển chuyến ra vị trí "+o.doiVT.replace(/^Ngoài cầu /,"")+" (không có cầu) – Đội Cầu sẽ liên hệ":"🔀 ACDM đổi vị trí: "+o.doiVT]);
   if(mode!=="mine"&&mode!=="found"&&(o.nv||o.pc)&&o.trangThai!=="Chờ tiếp nhận") notes.push(["","🧑‍✈️ Tiếp nhận: "+(o.nv||"—")+(o.pc?" · 👷 Phân công: "+o.pc:"")]);
@@ -940,7 +942,7 @@ async function saveThucTe(){
 /* ---------- Tiện ích & PWA ---------- */
 function toast(m,c){ const t=$("toast"); t.textContent=m; t.style.background=c; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",4500); }
 function showOK(id,hen){ $("okCode").textContent=id;
-  $("okHint").textContent=hen?"⏰ Phiếu gửi sớm – đã ghi nhận, xếp hàng đợi. Đội Cầu hành khách sẽ nhận phiếu lúc "+hen.gio+" ("+hen.phut+" phút trước TOBT). Theo dõi trạng thái tại mục “Phiếu của tôi”.":"BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.";
+  $("okHint").textContent=hen&&hen.gop?"🔗 "+hen.gop+". Chuyến đến và chuyến đi cùng tàu được quản lý trong 1 phiếu; theo dõi tại mục “Phiếu của tôi”.":hen?"⏰ Phiếu gửi sớm – đã ghi nhận, xếp hàng đợi. Đội Cầu hành khách sẽ nhận phiếu lúc "+hen.gio+" ("+hen.phut+" phút trước TOBT). Theo dõi trạng thái tại mục “Phiếu của tôi”.":"BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.";
   $("okModal").style.display="flex"; }
 if(!IN_GAS && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 let deferred; window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferred=e; $("installBox").style.display="block"; });
@@ -1022,6 +1024,7 @@ const EN={
 const TGEN={"điện":"power","khí":"PCA","nước":"water"};
 const ENP=[
  [/^Cầu (\d+)$/,"Stand $1"],
+ [/^🔗 Đã GỘP vào phiếu (\S+) \((.+?), cùng tàu, cùng vị trí\)(?: – thêm (.+?))?\. Chuyến đến và chuyến đi cùng tàu được quản lý trong 1 phiếu; theo dõi tại mục “Phiếu của tôi”\.$/,(m,a,b,c)=>"🔗 MERGED into request "+a+" ("+b+", same aircraft, same stand)"+(c?" – added "+c:"")+". Arrival and departure of the same aircraft are handled in one request; track it under “My requests”."],
  [/^⏰ Phiếu gửi sớm – đã ghi nhận, xếp hàng đợi\. Đội Cầu hành khách sẽ nhận phiếu lúc (.+) \((\d+) phút trước TOBT\)\. Theo dõi trạng thái tại mục “Phiếu của tôi”\.$/,"⏰ Early request – recorded and queued. The boarding bridge team will receive it at $1 ($2 minutes before TOBT). Track the status under “My requests”."],
  [/^(\S+) · (cáp|ống) (\d) · (\S+)$/,(m,a,b,n,c)=>a+" · "+(b==="cáp"?"cable":"hose")+" "+n+" · "+c],
  [/^Mỗi nhánh (\S+) có 2 (cáp|ống) (\S+): chọn 1 (?:cáp|ống) = (\S+), chọn 2 (?:cáp|ống) = (\S+)\.$/,(m,a,b,c,d,e)=>{const w=b==="cáp"?"cable":"hose";return "Each "+a+" branch has 2 "+w+"s of "+c+": 1 "+w+" = "+d+", 2 "+w+"s = "+e+".";}],

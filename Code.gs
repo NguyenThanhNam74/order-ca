@@ -46,7 +46,9 @@ const HEADERS = [
   // v8 – thiết bị cụ thể được yêu cầu (VD: GPU 17A, PCA 14B)
   'Điện - thiết bị', 'Khí - thiết bị',
   // v9 – ACDM đổi vị trí đỗ → phiếu tự chuyển theo
-  'ACDM đổi vị trí'
+  'ACDM đổi vị trí',
+  // v10 – cặp chuyến Turnaround (Đến → Đi cùng tàu) theo ACDM
+  'Turnaround'
 ];
 const SHEET_NV = 'DS_NV_CA2';
 const SHEET_BAN = 'DS_HAN_CHE', SHEET_ERP = 'DOI_KHOP_ERP';
@@ -106,10 +108,10 @@ function appUrl_() { return P_('APP_URL') || 'https://phutro-nia.pages.dev/'; }
 
 /** v5: "Order" → "Phiếu yêu cầu"; trạng thái Chờ/Đã xác nhận → Chờ/Đã tiếp nhận. Tự chạy 1 lần ở lần gọi đầu tiên sau khi triển khai. */
 function ensureV5_() {
-  if (P_('SCHEMA') === 'v9') return;
+  if (P_('SCHEMA') === 'v10') return;
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    if (P_('SCHEMA') === 'v9') return;
+    if (P_('SCHEMA') === 'v10') return;
     const sh = getSheet_();
     sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
     const last = sh.getLastRow();
@@ -130,7 +132,7 @@ function ensureV5_() {
       n.getRange(1, 1, 1, 3).setValues([['Họ tên NV', 'Tổ / Kíp', 'Ghi chú']]).setFontWeight('bold').setBackground('#0b3a6e').setFontColor('#fff');
       n.setFrozenRows(1); n.setColumnWidth(1, 220);
     }
-    PropertiesService.getScriptProperties().setProperty('SCHEMA', 'v9');
+    PropertiesService.getScriptProperties().setProperty('SCHEMA', 'v10');
     console.log('Đã nâng cấp dữ liệu lên v6 (Trực Đội tiếp nhận & phân công).');
   } finally { lock.releaseLock(); }
 }
@@ -182,18 +184,18 @@ function handle_(d) {
   switch (d.action) {
     case 'scan':    return scanCard_(d.anhThe);
     case 'danhMuc': return { ok: true, dien: TB_DANH_MUC.dien, khi: TB_DANH_MUC.khi };
-    case 'mine':    return listOrders_(r => (d.clientIds || []).indexOf(String(r[C['Client ID']]).split('~')[0]) >= 0, 30);   // gồm cả phiếu tự tạo khi ACDM đổi vị trí
+    case 'mine':    return listOrders_(r => cids_(r[C['Client ID']]).some(x => (d.clientIds || []).indexOf(x) >= 0), 30);   // gồm cả phiếu tự tạo khi ACDM đổi vị trí
     case 'cancel':  if (d.orderId && d.t && d.t !== huyTok_(d.orderId)) return { ok: false, error: 'Link hủy không hợp lệ' };
                     return d.orderId ? cancelByCard_(d) : cancel_(d.clientId, d.lyDo);
     case 'huyGet': {                                                  // v25: mở phiếu từ link hủy của hãng
       if (!d.orderId || d.t !== huyTok_(d.orderId)) return { ok: false, error: 'Link hủy không hợp lệ hoặc đã hết hiệu lực' };
       const x = listOrders_(r => r[0] === d.orderId, 1), it = (x.items || []).map(o => Object.assign({}, o));
       const mine = Array.isArray(d.mine) ? d.mine : [];
-      it.forEach(o => { o.laNYC = !!o.clientId && mine.indexOf(String(o.clientId).split('~')[0]) >= 0; if (!o.laNYC) delete o.clientId; o.lichSu = ''; o.erp = ''; o.pc = ''; });   // v25a: không lộ Client ID, lịch sử qua link hủy
+      it.forEach(o => { o.laNYC = !!o.clientId && cids_(o.clientId).some(x => mine.indexOf(x) >= 0); if (!o.laNYC) delete o.clientId; o.lichSu = ''; o.erp = ''; o.pc = ''; });   // v25a: không lộ Client ID, lịch sử qua link hủy
       return { ok: true, items: it };
     }
     case 'findFlight': return listOrders_(r => fmtD_(r[C['Ngày phục vụ']]) === d.ngay &&
-                         normCb_(r[C['CB đi']] || r[C['CB đến']]) === normCb_(d.cb) && ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0, 20, true);
+                         [r[C['CB đi']], r[C['CB đến']]].filter(String).map(normCb_).indexOf(normCb_(d.cb)) >= 0 && ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) >= 0, 20, true);
     case 'get':     return Object.assign(listOrders_(r => r[0] === d.orderId, 1), { nvList: nvList_(), dangTruc: dangTrucAnToan_() }, d.canh ? { canh: canhPhieu_(d.orderId) } : {});
     case 'list':    return Object.assign(listOrders_(r => fmtD_(r[C['Ngày phục vụ']]) === d.date, 200), { nvList: nvList_(), dangTruc: dangTrucAnToan_() });
     case 'uqList':  return { ok: true, ds: dsUyQuyen_().filter(x => x.conHieuLuc && x.coPin).map(x => x.ten) };
@@ -376,7 +378,7 @@ function submit_(d) {
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
     const sh = getSheet_();
-    const dup = findRow_(sh, r => r[C['Client ID']] === d.clientId);
+    const dup = findRow_(sh, r => cids_(r[C['Client ID']]).indexOf(d.clientId) >= 0);
     if (dup) return { ok: true, orderId: dup.row[0], duplicate: true };
 
     // SỬA ORDER = gửi order mới thay thế order cũ (giữ nguyên người order + ảnh thẻ của order cũ)
@@ -442,6 +444,8 @@ function submit_(d) {
       if (k !== 'nuoc' && d[k].tb) o[t + ' - thiết bị'] = String(d[k].tb);
     });
     if (d.nuoc) { o['Nước - lượng'] = +d.nuoc.luong; o['Nước - ĐV lượng'] = d.nuoc.dvLuong; }
+    try { o['Turnaround'] = timTurnaround_(di ? 'Đi' : 'Đến', d.cb, d.soDK, d.cau, parseD_(d.ngay)); } catch (e) { console.error('Turnaround: ' + e); }   // v26
+    if (!old && o['Turnaround']) { const g = gopTA_(sh, o, d); if (g) { try { upsertNYC_(o); } catch (e) { } return g; } }   // v26a: cùng tàu, cùng vị trí, cùng thời điểm → GỘP 1 phiếu
     const row = HEADERS.map(h => o[h] === undefined ? '' : o[h]);
     sh.appendRow(row);
     const r = sh.getLastRow();
@@ -490,7 +494,7 @@ function nhacCa_(tobt, d) {
 
 /** Phiếu r và phiếu đang gửi d có cùng chuyến không: cùng số hiệu + cùng ngày; hoặc lệch 1 ngày nhưng giờ phục vụ chồng nhau (chuyến sau 0h) */
 function cungChuyen_(r, d) {
-  if (normCb_(r[C['CB đi']] || r[C['CB đến']]) !== normCb_(d.cb)) return false;
+  if ([r[C['CB đi']], r[C['CB đến']]].filter(String).map(normCb_).indexOf(normCb_(d.cb)) < 0) return false;   // v26a: phiếu gộp Turnaround có cả số hiệu đến và đi
   const nr = parseD_(fmtD_(r[C['Ngày phục vụ']])), nd = parseD_(d.ngay);
   if (fmtD_(nr) === fmtD_(nd)) return true;
   if (!(Math.abs(nr - nd) <= 86400e3)) return false;
@@ -662,7 +666,7 @@ function listOrders_(filter, max, anDanh) {
     tt: { dien: sv(r, 'Điện', 'TT '), nuoc: sv(r, 'Nước', 'TT '), khi: sv(r, 'Khí', 'TT ') },
     ghiChu: r[C['Ghi chú']], trangThai: r[C['Trạng thái']], nv: r[C['NV tiếp nhận']], clientId: r[C['Client ID']],
     lyDo: r[C['Lý do (hủy/sửa/không TH)']], thayThe: r[C['Thay thế cho']], chenhLech: r[C['Chênh lệch phiếu/thực tế']],
-    erp: r[C['ERP đối khớp']], lichSu: r[C['Lịch sử']], pc: r[C['NV được phân công']], doiVT: r[C['ACDM đổi vị trí']] || ''
+    erp: r[C['ERP đối khớp']], lichSu: r[C['Lịch sử']], pc: r[C['NV được phân công']], doiVT: r[C['ACDM đổi vị trí']] || '', ta: r[C['Turnaround']] || ''
   }));
   if (anDanh) items.forEach(o => { o.clientId = ''; o.lichSu = ''; o.erp = ''; o.pc = ''; });
   return { ok: true, items: items };
@@ -686,7 +690,7 @@ function cancelByCard_(d) {
 /** Người yêu cầu tự hủy: được khi "Chờ tiếp nhận" hoặc "Đã tiếp nhận" (bắt buộc lý do), không được khi đã Hoàn thành */
 function cancel_(clientId, lyDo, nguoiHuy) {
   const sh = getSheet_();
-  const f = findRow_(sh, r => r[C['Client ID']] === clientId);
+  const f = findRow_(sh, r => r[C['Client ID']] === clientId || (clientId && cids_(r[C['Client ID']]).indexOf(String(clientId).split('~')[0]) >= 0));
   if (!f) return { ok: false, error: 'Không tìm thấy phiếu' };
   const st = f.row[C['Trạng thái']];
   if (['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(st) < 0) return { ok: false, error: 'Phiếu đang "' + st + '" – không hủy được, liên hệ NV cầu' };
@@ -694,7 +698,7 @@ function cancel_(clientId, lyDo, nguoiHuy) {
   sh.getRange(f.r, C['Trạng thái'] + 1).setValue('Hủy');
   sh.getRange(f.r, C['Lý do (hủy/sửa/không TH)'] + 1).setValue('Người yêu cầu hủy' + (lyDo ? ': ' + lyDo : ''));
   log_(sh, f.r, 'Người yêu cầu hủy' + (lyDo ? ': ' + lyDo : ''));
-  const cb = f.row[C['CB đi']] || f.row[C['CB đến']], m = new ZMsg_(), RB = ['b', DO];
+  const cb = cbTA_(f.row), m = new ZMsg_(), RB = ['b', DO];
   m.add('❌ HỦY PHIẾU YC ' + f.row[0], RB).add(' · ' + cb + ' · ').add('VỊ TRÍ ' + pad2_(f.row[C['Cầu']]), RB);
   const nh = nguoiHuy || { ten: f.row[C['Họ tên người yêu cầu']] + ' (' + f.row[C['Số thẻ']] + ') – người yêu cầu', lyDo: lyDo || '' };   // v25a
   m.line().add('🙋 HÃNG HỦY · người hủy: ' + nh.ten, ['b']).line().add('📝 Lý do: ' + (nh.lyDo || '(không ghi)'));
@@ -725,7 +729,7 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong) {
     phanCong = String(phanCong || '').trim();
     if (status === 'Đã tiếp nhận' || cur === 'Chờ tiếp nhận') sh.getRange(f.r, C['Trạng thái'] + 1, 1, 3).setValues([[status, nv || '', new Date()]]);
     else sh.getRange(f.r, C['Trạng thái'] + 1).setValue(status);   // giữ tên Trực Đội đã tiếp nhận
-    const cb = r[C['CB đi']] || r[C['CB đến']], vt = pad2_(r[C['Cầu']]), RB = ['b', DO], B = ['b'];
+    const cb = cbTA_(r), vt = pad2_(r[C['Cầu']]), RB = ['b', DO], B = ['b'];   // v26: TK252/TK253
     const m = new ZMsg_();
     let hang = '';
     if (status === 'Hoàn thành' && !thucTe) {
@@ -916,6 +920,7 @@ function msgOrder_(r, old, lyDo, nguoiKhac, pre) {
   m.line().add('📅 ' + fmtD_(r[C['Ngày phục vụ']]) + ' · ').add('VỊ TRÍ ' + String(r[C['Cầu']]).padStart(2, '0') + ' (T2)', RB);
   if (r[C['CB đến']]) m.line().add('🛬 ĐẾN: ').add(r[C['CB đến']], B).add(' ' + r[C['Chặng đến']]);
   if (r[C['CB đi']]) m.line().add('🛫 ĐI: ').add(r[C['CB đi']], B).add(' ' + r[C['Chặng đi']]);
+  if (taLine_(r)) m.line().add(taLine_(r), RB);                                   // v26
   const tb = [r[C['Số ĐK tàu bay']], r[C['Loại tàu bay']]].filter(String).join(' · ');
   if (tb) m.line().add('✈️ ' + tb);
   [['⚡', 'Điện'], ['💧', 'Nước'], ['🌬', 'Khí']].forEach(([ic, k]) => {
@@ -1100,14 +1105,14 @@ function banTinCuoiCa_() {
     const d = r[C['Ngày phục vụ']]; return d instanceof Date ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59) : null; };
   const daTN = v.filter(r => r[0] && r[C['Trạng thái']] === 'Đã tiếp nhận' && r[1] instanceof Date && r[1] >= ad);
   const quaGio = daTN.filter(r => { const h = hetGio(r); return h && h < now; });
-  const dsTN = list => list.length ? ' → ' + list.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' (' + (r[C['NV được phân công']] || 'chưa ghi NV') + ')').join(', ') + (list.length > 10 ? ' (+' + (list.length - 10) + ' phiếu khác)' : '') : '';
-  const ds = list => list.length ? ' → ' + list.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']])).join(', ') + (list.length > 10 ? ' (+' + (list.length - 10) + ' phiếu khác)' : '') : '';
+  const dsTN = list => list.length ? ' → ' + list.slice(0, 10).map(r => r[0] + '/' + cbTA_(r) + ' (' + (r[C['NV được phân công']] || 'chưa ghi NV') + ')').join(', ') + (list.length > 10 ? ' (+' + (list.length - 10) + ' phiếu khác)' : '') : '';
+  const ds = list => list.length ? ' → ' + list.slice(0, 10).map(r => r[0] + '/' + cbTA_(r)).join(', ') + (list.length > 10 ? ' (+' + (list.length - 10) + ' phiếu khác)' : '') : '';
   // Phiếu báo sớm chưa phục vụ, chưa tới TOBT → bàn giao ca sau
   const somCS = v.map(r => {
     if (!r[0] || ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) < 0) return null;
     const m = String(r[C['Lịch sử']]).match(/PHIẾU BÁO SỚM – TOBT (\d{2}):(\d{2}) (\d{2})\/(\d{2})/); if (!m) return null;
     let t = new Date(now.getFullYear(), m[4] - 1, +m[3], +m[1], +m[2]); if (now - t > 180 * 864e5) t = new Date(now.getFullYear() + 1, m[4] - 1, +m[3], +m[1], +m[2]);
-    return t > now ? r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' vị trí ' + pad2_(r[C['Cầu']]) + ' TOBT ' + m[1] + ':' + m[2] + ' ' + m[3] + '/' + m[4] : null;
+    return t > now ? r[0] + '/' + cbTA_(r) + ' vị trí ' + pad2_(r[C['Cầu']]) + ' TOBT ' + m[1] + ':' + m[2] + ' ' + m[3] + '/' + m[4] : null;
   }).filter(Boolean);
   let erp = '';
   try {
@@ -1120,7 +1125,7 @@ function banTinCuoiCa_() {
     if (!m) return null; const t = new Date(now.getFullYear(), +m[4] - 1, +m[3], +m[1], +m[2]); if (t > now) t.setFullYear(t.getFullYear() - 1);
     if (t < from) return null;
     const ly = String(r[C['Lý do (hủy/sửa/không TH)']]).replace(/^Người yêu cầu hủy:?\s*/, '').replace(/\s*\[.*$/, '') || '(không ghi lý do)';
-    return { id: r[0], cb: r[C['CB đi']] || r[C['CB đến']], ly, daTN: /Trực Đội tiếp nhận/.test(r[C['Lịch sử']]) };
+    return { id: r[0], cb: cbTA_(r), ly, daTN: /Trực Đội tiếp nhận/.test(r[C['Lịch sử']]) };
   }).filter(Boolean);
   sendZalo_([
     '📊 BẢN TIN PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ – CA ' + (now.getHours() < 12 ? 'ĐÊM' : 'NGÀY') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy'),
@@ -1130,7 +1135,7 @@ function banTinCuoiCa_() {
     '• Tồn từ ca trước chưa tiếp nhận: ' + choTon.length + ds(choTon),
     '• Đã tiếp nhận, chưa hoàn thành: ' + daTN.length + (quaGio.length ? ' – ⚠️ ' + quaGio.length + ' phiếu NV chưa bấm Hoàn thành dù đã QUÁ GIỜ đóng cấp, ERP chưa có bản ghi (danh sách kèm link gửi ngay sau)' : ''),
     somCS.length ? '• 📌 Phiếu BÁO SỚM bàn giao ca sau: ' + somCS.length + ' → ' + somCS.slice(0, 10).join(', ') : '',
-    henBT.length ? '• ⏳ Đang hẹn báo (chưa đến giờ, BOT tự chuyển): ' + henBT.length + ' → ' + henBT.slice(0, 10).map(r => r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]) + ' lúc ' +
+    henBT.length ? '• ⏳ Đang hẹn báo (chưa đến giờ, BOT tự chuyển): ' + henBT.length + ' → ' + henBT.slice(0, 10).map(r => r[0] + '/' + cbTA_(r) + ' lúc ' +
       Utilities.formatDate(new Date(hdBT[r[0]].hen), TZ, 'HH:mm dd/MM')).join(', ') + (henBT.length > 10 ? ' (+' + (henBT.length - 10) + ')' : '') : '',
     hangHuy.length ? '• ❌ Hãng hủy trong ca: ' + hangHuy.length + ' phiếu (' + hangHuy.filter(x => x.daTN).length + ' phiếu đã tiếp nhận) → ' + hangHuy.slice(0, 10).map(x => x.id + '/' + x.cb + ' – ' + x.ly).join('; ') + (hangHuy.length > 10 ? ' (+' + (hangHuy.length - 10) + ')' : '') : '',
     erp,
@@ -1151,7 +1156,7 @@ function huyPhieuThu() {
     sh.getRange(i + 2, C['Trạng thái'] + 1).setValue('Hủy');
     sh.getRange(i + 2, C['Lý do (hủy/sửa/không TH)'] + 1).setValue('Phiếu thử');
     log_(sh, i + 2, 'Hủy – phiếu thử (trước khi áp dụng chính thức)');
-    ds.push(r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]));
+    ds.push(r[0] + '/' + cbTA_(r));
   });
   console.log('Đã hủy ' + ds.length + ' phiếu thử: ' + ds.join(', '));
 }
@@ -1167,7 +1172,8 @@ function flights_(ngay, cau, loai) {
   const src = allFlights_(d), all = src.all, source = src.source, warn = src.warn;
   const want = loai === 'Đến' ? 'Đến' : 'Đi';
   const items = all.filter(f => f.loai === want && (!cau || standNo_(f.cau) === +cau))
-    .sort((a, b) => String(a.gio).localeCompare(String(b.gio)));
+    .sort((a, b) => String(a.gio).localeCompare(String(b.gio)))
+    .map(f => { let ta = ''; try { ta = timTurnaround_(f.loai, f.cb, f.soDK, f.cau, d); } catch (e) { } return Object.assign({}, f, { ta }); });   // v26: kèm chuyến cặp Turnaround
   const cap = '';
   let thietBi = [], trangThaiTB = null;
   try { thietBi = equipmentDown_(cau); trangThaiTB = cau ? standStatus_(cau) : null; } catch (e) { console.error(e); }
@@ -1497,6 +1503,10 @@ function doiKhopERP() {
       if (seen[kk] && st === 'Hủy') return;                 // phiếu cũ đã thay thế – bỏ qua
       let list = erp[kk] || [], ghep = '';
       const hieuLuc = ACTIVE.indexOf(st) >= 0;
+      if (!list.length && hieuLuc) {                                  // v26: thử số hiệu chuyến cặp Turnaround (ERP ghi chuyến đi)
+        const ta = String(r[C['Turnaround']] || '').match(/ĐẾN (\S+) → ĐI (\S+)/);
+        if (ta) { const cb2 = normCb_(cb) === ta[1] ? ta[2] : ta[1], k2 = key(fmtD_(d), cb2, ma); if (erp[k2] && !seen[k2] && !giu[k2]) { list = erp[k2]; ghep = cb2 + ' – Turnaround'; seen[k2] = true; } }
+      }
       if (!list.length && hieuLuc && !seen[kk]) {        // v23i: phiếu ghi số hiệu chuyến ĐẾN, ERP ghi chuyến ĐI → khớp theo ngày + vị trí + dịch vụ + giờ cấp
         const alt = erpGhep_(erp, seen, r, k, t, ma, d, giu);
         if (alt) { list = alt.list; ghep = alt.cb; seen[alt.key] = true; }
@@ -1577,7 +1587,7 @@ function doiKhopERP() {
     o['Trạng thái'] = 'Hoàn thành';
     Object.keys(o).forEach(h => sh.getRange(row, C[h] + 1).setValue(o[h]));
     log_(sh, row, 'Tự hoàn thành theo ERP – giờ thực tế lấy từ ERP module 07');
-    ttMoi.push(r[0] + '/' + (r[C['CB đi']] || r[C['CB đến']]));
+    ttMoi.push(r[0] + '/' + cbTA_(r));
   });
   if (ttMoi.length) try {
     const m = new ZMsg_(); m.add('✅ TỰ HOÀN THÀNH THEO ERP: ' + ttMoi.length + ' phiếu', ['b']);
@@ -1906,6 +1916,7 @@ function dongBoViTriACDM() {
   try { nhacXacNhan_(); } catch (e) { console.error(e); }
   try { kiemTraLo_(); } catch (e) { console.error('Kiểm tra lô phiếu: ' + e); }
   try { giaoCa_(); } catch (e) { console.error('Giao ca: ' + e); }
+  try { boSungTA_(); } catch (e) { console.error('Turnaround: ' + e); }
 }
 
 /**
@@ -1956,6 +1967,7 @@ function guiKhan_(r, n, con) {
   const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi'), cb = loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']];
   m.add('🚨 KHẨN – PHIẾU CHƯA ĐƯỢC TIẾP NHẬN', RB);
   m.line().add('Chuyến bay ' + cb + ' (' + (loai === 'Đến' ? '🛬 Đến' : '🛫 Đi') + ') · vị trí cầu ' + pad2_(r[C['Cầu']]) + ' · phiếu ' + r[0], B);
+  if (taLine_(r)) m.line().add(taLine_(r), RB);
   SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).forEach(([k, t, ma]) => m.line().add('• ' + ma + ' ' + r[C[t + ' - loại']] + (k !== 'nuoc' && r[C[t + ' - thiết bị']] ? ': ' + r[C[t + ' - thiết bị']] : '') + (r[C[t + ' - từ']] ? ' · mở cấp ' + String(r[C[t + ' - từ']]).slice(-5) : '')));
   if (con !== null) m.line().add(con > 0 ? '⏳ Còn ' + con + ' phút đến giờ mở cấp' : '⛔ Đã QUÁ giờ mở cấp ' + (-con) + ' phút', RB);
   m.line().add('BOT đã nhắc ' + n + ' lần (5 phút/lần) chưa có xác nhận.');
@@ -1971,6 +1983,7 @@ function msgNhac_(r, n) {
   const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi'), cb = loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']];
   m.add('⏰ Đề nghị các anh Đội cầu hành khách xác nhận cung cấp dịch vụ cho ', B).add('chuyến bay ' + cb + ' (' + (loai === 'Đến' ? '🛬 Đến' : '🛫 Đi') + ')', RB).add(' tại ', B).add('vị trí cầu ' + pad2_(r[C['Cầu']]), RB);
   m.line().add('Phiếu ' + r[0] + ' · ngày ' + fmtD_(r[C['Ngày phục vụ']]), B);
+  if (taLine_(r)) m.line().add(taLine_(r), RB);
   const dv = SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']] + (k !== 'nuoc' && r[C[t + ' - thiết bị']] ? ': ' + r[C[t + ' - thiết bị']] : '') + (r[C[t + ' - từ']] ? ' ' + String(r[C[t + ' - từ']]).slice(-5) : ''));
   dv.forEach(x => m.line().add('• ' + x));
   m.line().add('Gửi lúc ' + Utilities.formatDate(r[1], TZ, 'HH:mm') + ' – chưa xác nhận (nhắc lần ' + n + ')');
@@ -2020,6 +2033,105 @@ function ctxKT_(mo) {
   };
 }
 const ngayPhieu_ = r => parseD_(fmtD_(r[C['Ngày phục vụ']] instanceof Date ? r[C['Ngày phục vụ']] : parseD_(String(r[C['Ngày phục vụ']]))));
+/** v26: tìm chuyến cặp Turnaround cùng tàu (REG) trên ACDM – Đến → Đi kế tiếp / Đi → Đến trước đó (trong 24 giờ) */
+function timTurnaround_(loai, cb, soDK, cau, ngay) {
+  const nR = x => String(x || '').replace(/[^A-Z0-9]/gi, '').toUpperCase(), cbN = normCb_(cb);
+  if (!(ngay instanceof Date) || isNaN(ngay) || !cbN) return '';
+  const ymdN = Utilities.formatDate(ngay, TZ, 'yyyy-MM-dd');
+  const ds = [-1, 0, 1].flatMap(k => { const d = new Date(ngay); d.setDate(d.getDate() + k); try { return allFlights_(d).all; } catch (e) { return []; } });
+  const ms = f => { const t = Date.parse(String(f.gioFull || '').replace(' ', 'T')); return isNaN(t) ? null : t; };
+  const ngayMs = f => Date.parse(String(f.ngayBay || ymdN)) || ngay.getTime();
+  const minhDs = ds.filter(f => normCb_(f.cb) === cbN && f.loai === loai);
+  const minh = minhDs.find(f => f.ngayBay === ymdN) || minhDs[0];
+  const reg = nR(soDK) || (minh ? nR(minh.soDK) : ''), vt = standNo_(cau || (minh && minh.cau)), hang = cbN.slice(0, 2);
+  const t0 = minh ? ms(minh) : null, n0 = minh ? ngayMs(minh) : ngay.getTime();
+  const cap = ds.filter(f => f.loai !== loai && normCb_(f.cb) !== cbN)
+    .filter(f => reg && nR(f.soDK) ? nR(f.soDK) === reg : (standNo_(f.cau) === vt && normCb_(f.cb).slice(0, 2) === hang))   // cùng tàu; thiếu REG → cùng vị trí + cùng hãng
+    .map(f => { const t = ms(f), dt = t !== null && t0 !== null ? (loai === 'Đến' ? t - t0 : t0 - t) : null, dn = (loai === 'Đến' ? 1 : -1) * (ngayMs(f) - n0);
+      return { f, dt, dn }; })
+    .filter(x => x.dt !== null ? x.dt > 0 && x.dt < 864e5 : x.dn >= 0 && x.dn <= 864e5)
+    .sort((a, b) => (a.dt === null) - (b.dt === null) || (a.dt || a.dn) - (b.dt || b.dn))[0];
+  if (!cap) return '';
+  const den = loai === 'Đến' ? cbN : normCb_(cap.f.cb), di = loai === 'Đến' ? normCb_(cap.f.cb) : cbN;
+  return 'ĐẾN ' + den + ' → ĐI ' + di;
+}
+/** v26: bổ sung Turnaround cho phiếu đang hiệu lực còn trống (chuyến cặp có thể xuất hiện trên ACDM sau khi gửi) – tối đa 15 phiếu/lần */
+function boSungTA_() {
+  const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
+  const from = Math.max(2, last - 300), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+  let n = 0;
+  v.forEach((r, i) => {
+    if (n >= 15 || r[C['Turnaround']] || ACTIVE.indexOf(r[C['Trạng thái']]) < 0 || !(r[C['Ngày phục vụ']] instanceof Date)) return;
+    const cp = cbPhieu_(r), ta = timTurnaround_(cp.loai, cp.cb, r[C['Số ĐK tàu bay']], r[C['Cầu']], r[C['Ngày phục vụ']]);
+    n++; if (ta) sh.getRange(from + i, C['Turnaround'] + 1).setValue(ta);
+  });
+}
+/** v26a: Client ID có thể gồm nhiều máy (phiếu gộp Turnaround): "c1|c2"; phiếu ACDM tạo lại có hậu tố "~…" */
+const cids_ = v => String(v || '').split('|').map(x => x.split('~')[0]).filter(String);
+
+/** v26a: phiếu mới cùng tàu (Turnaround), cùng vị trí, khung giờ cấp chồng nhau ±60' với phiếu đang hiệu lực → gộp vào phiếu đó */
+function gopTA_(sh, o, d) {
+  const last = sh.getLastRow(); if (last < 2) return null;
+  const from = Math.max(2, last - 400), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+  const ta = o['Turnaround'], m = ta.match(/ĐẾN (\S+) → ĐI (\S+)/); if (!m) return null;
+  const cbMoi = normCb_(d.cb), cap = cbMoi === m[1] ? m[2] : m[1], ngay = parseD_(d.ngay), H = 3600e3;
+  const ms = x => { const t = gioMs_(x, ngay); return t === null || isNaN(t) ? null : t; };
+  const khung = rr => { const t = SVC_LIST.map(([k, tt]) => [ms(rr[C[tt + ' - từ']] || rr[tt + ' - từ']), ms(rr[C[tt + ' - đến']] || rr[tt + ' - đến'])]).filter(x => x[0] !== null); return t.length ? [Math.min(...t.map(x => x[0])), Math.max(...t.map(x => x[1] || x[0]))] : null; };
+  const kMoi = (() => { const t = SVC_LIST.map(([k, tt]) => [ms(o[tt + ' - từ']), ms(o[tt + ' - đến'])]).filter(x => x[0] !== null); return t.length ? [Math.min(...t.map(x => x[0])), Math.max(...t.map(x => x[1] || x[0]))] : null; })();
+  let idx = -1;
+  v.forEach((r, i) => {
+    if (idx >= 0 || !r[0] || ACTIVE.indexOf(r[C['Trạng thái']]) < 0 || +r[C['Cầu']] !== +d.cau) return;
+    const cpR = cbPhieu_(r).cb; if (cpR === cbMoi) return;
+    if (!(r[C['Turnaround']] === ta || cpR === cap)) return;
+    const kc = khung(r);
+    if (kc && kMoi && (kMoi[1] < kc[0] - H || kMoi[0] > kc[1] + H)) return;   // không cùng thời điểm
+    idx = i;
+  });
+  if (idx < 0) return null;
+  const row = from + idx, er = v[idx].slice(), id = er[0], them = [], noi = [];
+  const set = (h, x) => { er[C[h]] = x; };
+  SVC_LIST.forEach(([k, t, ma]) => {
+    if (!o[t + ' - loại']) return;
+    if (!er[C[t + ' - loại']]) {                                         // dịch vụ mới → thêm nguyên dịch vụ
+      [' - loại', ' - từ', ' - đến', ' - phút', ' - thiết bị'].forEach(x => { if (C[t + x] !== undefined && o[t + x] !== undefined) set(t + x, o[t + x]); });
+      if (k === 'nuoc') { set('Nước - lượng', o['Nước - lượng']); set('Nước - ĐV lượng', o['Nước - ĐV lượng']); }
+      them.push(ma + ' ' + o[t + ' - loại']);
+    } else {                                                             // trùng dịch vụ → giữ loại phiếu cũ, nới khung giờ
+      const a = [ms(er[C[t + ' - từ']]), ms(o[t + ' - từ'])].filter(x => x !== null), b = [ms(er[C[t + ' - đến']]), ms(o[t + ' - đến'])].filter(x => x !== null);
+      if (a.length && b.length) {
+        const tu = Math.min(...a), den = Math.max(...b), f = x => Utilities.formatDate(new Date(x), TZ, 'dd/MM/yyyy HH:mm');
+        if (f(tu) !== String(er[C[t + ' - từ']]) || f(den) !== String(er[C[t + ' - đến']])) { set(t + ' - từ', f(tu)); set(t + ' - đến', f(den)); set(t + ' - phút', Math.round((den - tu) / 60e3)); noi.push(ma + ' ' + f(tu).slice(-5) + '–' + f(den).slice(-5)); }
+      }
+      if (String(er[C[t + ' - loại']]) !== String(o[t + ' - loại'])) noi.push(ma + ': phiếu sau xin ' + o[t + ' - loại'] + ', giữ ' + er[C[t + ' - loại']]);
+    }
+  });
+  if (!er[C['CB đến']] && o['CB đến']) { set('CB đến', o['CB đến']); set('Chặng đến', o['Chặng đến']); }
+  if (!er[C['CB đi']] && o['CB đi']) { set('CB đi', o['CB đi']); set('Chặng đi', o['Chặng đi']); }
+  if (!er[C['Turnaround']]) set('Turnaround', ta);
+  if (o['Ghi chú']) set('Ghi chú', [er[C['Ghi chú']], o['Ghi chú']].filter(String).join(' | '));
+  set('Client ID', [er[C['Client ID']], d.clientId].filter(String).join('|'));
+  const ghi = 'GỘP TURNAROUND: thêm yêu cầu của ' + d.soThe + ' ' + d.hoTen + ' (' + (o['Loại chuyến'] === 'Đến' ? 'Đến ' : 'Đi ') + cbMoi + ')' +
+    (them.length ? ' · thêm ' + them.join(', ') : '') + (noi.length ? ' · ' + noi.join('; ') : '') + (them.length || noi.length ? '' : ' · trùng dịch vụ, giữ nguyên');
+  set('Lịch sử', String(er[C['Lịch sử']] || '') + '\n' + stamp_() + ' ' + ghi);
+  sh.getRange(row, 1, 1, HEADERS.length).setValues([er]);
+  const hd = docHD_();
+  if (!hd[id]) {
+    const msg = msgOrder_(er, null, '', false, mm => {
+      mm.line().add('🔗 GỘP PHIẾU TURNAROUND (cùng tàu, cùng vị trí): ' + ghi.replace(/^GỘP TURNAROUND: /, ''), ['b', DO]);
+      if (er[C['Trạng thái']] === 'Đã tiếp nhận') mm.line().add('⚠️ Phiếu ĐÃ TIẾP NHẬN' + (er[C['NV được phân công']] ? ' – NV ' + er[C['NV được phân công']] : '') + ' lưu ý cập nhật dịch vụ / giờ cấp', ['b']);
+      mm.line();
+    });
+    sendNoiBo_(msg);
+  }
+  notifyHang_('🔗 ' + cbTA_(er) + ' · vị trí ' + pad2_(d.cau) + ': yêu cầu của ' + d.hoTen + ' (' + cbMoi + ') đã được GỘP vào phiếu ' + id + ' (cùng tàu, cùng vị trí, cùng thời điểm)' +
+    (them.length ? '. Thêm: ' + them.join(', ') : '') + (noi.length ? '. ' + noi.join('; ') : '') + '.', id);
+  return { ok: true, orderId: id, gop: true, gopMsg: 'Đã GỘP vào phiếu ' + id + ' (' + cbTA_(er) + ', cùng tàu, cùng vị trí)' + (them.length ? ' – thêm ' + them.join(', ') : '') };
+}
+
+/** v26: nhãn chuyến bay có Turnaround: "TK252/TK253" (đến/đi) */
+const cbTA_ = r => { const ta = String(r[C['Turnaround']] || '').match(/ĐẾN (\S+) → ĐI (\S+)/); return ta ? ta[1] + '/' + ta[2] : (r[C['CB đi']] || r[C['CB đến']]); };
+const taLine_ = r => r[C['Turnaround']] ? '🔄 Turnaround: ' + r[C['Turnaround']] : '';
+
 const cbPhieu_ = r => { const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi'); return { loai: loai, cb: normCb_(loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']]) }; };
 const tbPhieu_ = (r, k, t) => String(r[C[t + ' - thiết bị']] || '').split(/\s*,\s*/).filter(String).map(tachTB_)
   .map(x => { const u = (TB_DANH_MUC[k][+r[C['Cầu']]] || []).find(y => y.ma.replace(/\s/g, '') === x.ma.replace(/\s/g, '')); return u ? { u: u, n: x.n || 1 } : null; }).filter(Boolean);
@@ -2310,7 +2422,7 @@ function hangDoi_(nowMs) {
         sh.getRange(row, C['Zalo'] + 1).setValue(ok ? 'OK' : 'LỖI');
         log_(sh, row, 'Đến giờ hẹn báo – BOT chuyển Đội Cầu');
         try {                                                                                     // v23b: báo nhóm hãng – KHÔNG kèm link nội bộ
-          const cbH = cbPhieu_(r).cb, dv = SVC_LIST.filter(([kk, t]) => r[C[t + ' - loại']]).map(([kk, t, ma]) => ma + ' ' + r[C[t + ' - loại']]).join(', ');
+          const cbH = cbTA_(r), dv = SVC_LIST.filter(([kk, t]) => r[C[t + ' - loại']]).map(([kk, t, ma]) => ma + ' ' + r[C[t + ' - loại']]).join(', ');
           const tH = '📨 ' + cbH + ' · vị trí ' + pad2_(r[C['Cầu']]) + ': phiếu yêu cầu ' + id + (dv ? ' (' + dv + ')' : '') +
             ' đã được chuyển Đội Cầu hành khách – đang chờ tiếp nhận.';
           notifyHang_({ text: tH, styles: [{ start: 0, len: tH.indexOf(':'), st: ['b'] }] }, id);
@@ -2365,7 +2477,7 @@ function xuLyPhieuCu_(apDung, giaoCa) {
     const dong = o => { const r = o.r, cp = cbPhieu_(r);
       const dv = SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']] +
         (gio(r[C[t + ' - từ']]) ? ' ' + gio(r[C[t + ' - từ']]) + (gio(r[C[t + ' - đến']]) ? '–' + gio(r[C[t + ' - đến']]) : '') : '')).join(', ');
-      return '✈️ Chuyến ' + cp.cb + ' (' + (cp.loai === 'Đến' ? 'Đến' : 'Đi') + ') · vị trí ' + pad2_(r[C['Cầu']]) + ' · ' + fmtD_(ngayPhieu_(r)) + (dv ? ' · ' + dv : '') + ' · phiếu ' + r[0]; };
+      return '✈️ Chuyến ' + cbTA_(r) + ' (' + (cp.loai === 'Đến' ? 'Đến' : 'Đi') + ') · vị trí ' + pad2_(r[C['Cầu']]) + ' · ' + fmtD_(ngayPhieu_(r)) + (dv ? ' · ' + dv : '') + ' · phiếu ' + r[0]; };
     console.log((apDung ? 'ÁP DỤNG' : 'XEM THỬ (chưa đổi gì)') + ' – tổng ' + (A.length + B.length + Cq.length) + ' phiếu đang nhắc');
     console.log('A. Đưa vào hàng đợi (' + A.length + '):'); A.forEach(o => console.log('   ' + dong(o) + ' → báo lúc ' + hm(o.hen)));
     console.log('B. Đang đến giờ – vẫn nhắc, cần tiếp nhận ngay (' + B.length + '):'); B.forEach(o => console.log('   ' + dong(o)));
@@ -2426,7 +2538,7 @@ function guiChuaHoanThanh_(now) {
   Object.keys(theoNV).sort().forEach(n => {
     dong.push({ nv: n });
     theoNV[n].forEach(r => { const cp = cbPhieu_(r), g = khungGio_(r, ngayPhieu_(r));
-      dong.push({ r, txt: '✈️ ' + cp.cb + ' · vị trí ' + pad2_(r[C['Cầu']]) + ' · hết giờ ' + hm(g.den) + ' · phiếu ' + r[0] }); });
+      dong.push({ r, txt: '✈️ ' + cbTA_(r) + ' · vị trí ' + pad2_(r[C['Cầu']]) + ' · hết giờ ' + hm(g.den) + ' · phiếu ' + r[0] }); });
   });
   const msgs = []; let m = null, dem = 0, phan = 0;
   const moi = () => { m = new ZMsg_(); phan++; dem = 0;
