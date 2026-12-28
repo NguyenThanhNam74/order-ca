@@ -227,7 +227,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 <section class="tab" id="tabStaff">
   <div class="card" id="pinBox">
     <h2>🔒 Chức năng nội bộ Đội Cầu hành khách</h2>
-    <div class="hint">Máy này chưa mở chức năng tiếp nhận. NV Đội CA bấm <b>link tiếp nhận trong tin BOT</b> (nhóm CA4 / Trực Đội) một lần là máy tự mở – không cần mã PIN.</div>
+    <div class="hint">Máy này chưa mở chức năng tiếp nhận. NV Đội CA bấm <b>link tiếp nhận trong tin BOT</b> (nhóm CA2A / CA2 / Trực Đội) một lần là máy tự mở – không cần mã PIN.</div>
   </div>
   <div id="tnBox" style="display:none" class="card">
     <h2 id="tnTitle">📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
@@ -277,7 +277,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <b style="font-size:16px">🏁 Hoàn thành – ghi THỰC TẾ cấp</b>
   <div class="hint" id="ttInfo"></div>
   <div id="ttBody"></div>
-  <div class="hint">Đã điền sẵn theo phiếu – sửa lại nếu thực tế khác (đổi loại, giờ mở/đóng, lượng nước, cấp thêm hoặc không cấp). Chênh lệch sẽ được báo nhóm CA4 và dùng đối khớp ERP.</div>
+  <div class="hint">Đã điền sẵn theo phiếu – sửa lại nếu thực tế khác (đổi loại, giờ mở/đóng, lượng nước, cấp thêm hoặc không cấp). Chênh lệch sẽ được báo nhóm CA2A và dùng đối khớp ERP.</div>
   <div class="row" style="margin-top:12px"><button class="btn btn-ghost" onclick="$('ttModal').style.display='none'">Đóng</button>
     <button class="btn btn-main" style="background:#2e7d32" onclick="saveThucTe()">Lưu hoàn thành</button></div>
 </div></div>
@@ -902,7 +902,7 @@ function closeOrder(id){
   const c=prompt("Hủy phiếu "+id+" do:\n 1 = Không thực hiện (tàu đổi vị trí, hãng không dùng, thiết bị hỏng...)\n 2 = BÁO ẢO (không có tàu / người yêu cầu không có thật / thông tin sai)\nNhập 1 hoặc 2:","1");
   if(c===null) return; const st=c.trim()==="2"?"Báo ảo":"Không thực hiện";
   const lyDo=prompt("Lý do "+st.toLowerCase()+" (bắt buộc):",""); if(!lyDo||!lyDo.trim()) return toast("Cần ghi lý do.","#c62828");
-  if(st==="Báo ảo"&&!confirm("Xác nhận BÁO ẢO phiếu "+id+"? Thẻ báo ảo từ 2 lần/30 ngày sẽ bị BOT cảnh báo vào nhóm hãng và nhóm CA4.")) return;
+  if(st==="Báo ảo"&&!confirm("Xác nhận BÁO ẢO phiếu "+id+"? Thẻ báo ảo từ 2 lần/30 ngày sẽ bị BOT cảnh báo vào nhóm hãng và nhóm Đội CA.")) return;
   setStatus(id,st,{lyDo});
 }
 function doneOrder(id){
