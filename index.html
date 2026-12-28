@@ -24,7 +24,7 @@ header h1{margin:0;font-size:16px;padding-right:86px}
 #langOv button{display:block;width:100%;margin:10px 0;padding:15px;font-size:17px;font-weight:700;border-radius:12px;border:2px solid var(--blue);background:#fff;color:var(--navy);font-family:inherit}
 #langOv button:active{background:var(--blue);color:#fff}
 #langOv button.last{border-width:3px;background:#eef4fc}
-#langOv button.last::after{content:" ✓"}header small{opacity:.85;font-size:12px}
+#langOv button.last::after{content:" ✓"}header small{opacity:.85;font-size:12px}#admBtn{margin-top:6px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:14px;padding:3px 10px;font-size:12px;font-family:inherit}
 main{max-width:640px;margin:0 auto;padding:12px 12px 150px}
 .tab{display:none}.tab.on{display:block}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -137,6 +137,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <div id="langSw"><button type="button" data-l="vi">VI</button><button type="button" data-l="en">EN</button></div>
   <h1>PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ</h1>
   <small>Cầu hành khách T2 · Cảng HKQT Nội Bài · Ground support service request (GPU / Water / PCA)</small>
+  <div><button type="button" id="admBtn" onclick="admMoTuNut()">🛡️ Quản trị · Lịch sử phiếu</button></div>
 </header>
 
 <main>
@@ -214,6 +215,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 <section class="tab" id="tabMine">
   <div class="card">
     <h2>🔎 Tìm phiếu theo số hiệu chuyến bay</h2>
+    <div class="hint">Tra cứu toàn bộ lịch sử phiếu (mọi chuyến, mọi ngày): <a href="#admin" onclick="admMoTuNut();return false">🛡️ đăng nhập Quản trị</a> – chỉ tài khoản Admin.</div>
     <div class="hint">Dùng khi cần SỬA / HỦY phiếu đã gửi từ máy khác hoặc do đồng nghiệp gửi. Phải quét thẻ HAN của người sửa/hủy (mục 1 – tab Gửi phiếu YC).</div>
     <div class="row"><div><label>Ngày bay</label><input id="fNgay" type="date"></div><div><label>Số hiệu CB</label><input id="fCb" class="up" placeholder="VD: VN245"></div></div>
     <button class="btn btn-main" style="margin-top:10px" onclick="findFlight()">Tìm</button>
@@ -963,7 +965,7 @@ const LKEY="lang_v1"; let LANG=(()=>{ try{ return localStorage.getItem(LKEY)||""
 const EN={
 "PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ":"GROUND SUPPORT SERVICE REQUEST",
 "Cầu hành khách T2 · Cảng HKQT Nội Bài · Ground support service request (GPU / Water / PCA)":"Passenger Boarding Bridges T2 · Noi Bai International Airport · GPU / Potable water / PCA",
-"Gửi phiếu YC":"New request","Phiếu của tôi":"My requests","Tiếp nhận YC":"Staff",
+"Gửi phiếu YC":"New request","🛡️ Quản trị · Lịch sử phiếu":"🛡️ Admin · Request history","🛡️ đăng nhập Quản trị":"🛡️ Admin sign-in","Tra cứu toàn bộ lịch sử phiếu (mọi chuyến, mọi ngày):":"Full request history (all flights, all dates):","– chỉ tài khoản Admin.":"– Admin account only.","Phiếu của tôi":"My requests","Tiếp nhận YC":"Staff",
 "✏️ Đang":"✏️ You are","SỬA phiếu":"EDITING request","– gửi lại sẽ thay thế phiếu cũ.":"– submitting will replace the old request.","Bỏ sửa":"Cancel edit",
 "Người yêu cầu":"Requester","📷 Quét thẻ người yêu cầu (Scan ID card)":"📷 Scan requester's HAN ID card",
 "⌨️ Nhập tay số thẻ và họ tên (không gửi ảnh thẻ)":"⌨️ Enter card No. and name manually (no card photo)",
@@ -1161,6 +1163,7 @@ const ADM_ST={"Chờ tiếp nhận":["#fff3e0","#e65100"],"Đã tiếp nhận":[
 const ADM_COL=[["id","Mã phiếu"],["gui","Thời gian yêu cầu"],["ngay","Ngày PV"],["cau","Vị trí"],["hang","Hãng"],["cbDen","CB đến"],["cbDi","CB đi"],["dv","Dịch vụ yêu cầu"],["hoTen","Người yêu cầu"],["trangThai","Trạng thái"],["nv","Tiếp nhận"],["pc","NV phân công"],["ttDv","Thực tế cấp"],["erp","ERP đối khớp"],["lyDo","Lý do hủy / sửa / không TH"]];
 let admData=[], admSort={k:"",d:1}, admOpen="";
 const admTok=()=>{ try{ return sessionStorage.getItem(ADM_SS)||""; }catch(e){ return ""; } };
+function admMoTuNut(){ if(location.hash!=="#admin") history.replaceState(null,"","#admin"); openAdmin(); }
 function openAdmin(){ $("adm").style.display="flex"; const lo=$("langOv"); if(lo) lo.style.display="none"; document.body.style.overflow="hidden";
   if(admTok()){ admShow(true); if(!$("aTu").value) admNhanh(6); else admTim(); } else { admShow(false); setTimeout(()=>$("aU").focus(),50); } }
 function admShow(on){ $("aLg").style.display=on?"none":"block"; $("aMain").style.display=on?"flex":"none"; $("aOut").style.display=on?"":"none";
