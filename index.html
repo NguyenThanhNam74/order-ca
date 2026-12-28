@@ -678,12 +678,47 @@ async function findFlight(){
     box.innerHTML=window._found.length?window._found.map(o=>renderCard(o,"found")).join(""):'<div class="empty-list">Không có phiếu đang hiệu lực (Chờ tiếp nhận / Đã tiếp nhận) của chuyến '+cb+'.</div>';
   }catch(e){ box.innerHTML='<div class="empty-list">Không tìm được – kiểm tra kết nối.</div>'; }
 }
+/* v25: link "❌ Hủy phiếu này" trong tin Zalo nhóm hãng – #huy=ID&t=MÃ (chỉ mở đúng 1 phiếu, không phải link nội bộ) */
+const huyId=(location.hash.match(/huy=([\w-]+)/)||[])[1]||"", huyT=(location.hash.match(/[&#]t=([0-9a-f]+)/)||[])[1]||"";
+async function openHuy(){
+  if(!huyId||!ONLINE) return;
+  document.querySelector('nav button[data-tab="tabMine"]').click();
+  const box=$("foundList"); box.innerHTML='<div class="empty-list">⏳ Đang mở phiếu '+huyId+'...</div>';
+  try{ const r=await api({action:"huyGet",orderId:huyId,t:huyT,mine:ls(MKEY)||[]});
+    if(!r.ok){ box.innerHTML='<div class="empty-list">'+escH(r.error||"Không mở được phiếu")+'</div>'; return; }
+    window._found=r.items||[]; const o=window._found[0];
+    if(!o){ box.innerHTML='<div class="empty-list">Không tìm thấy phiếu '+huyId+'.</div>'; return; }
+    const mo=o.trangThai==="Chờ tiếp nhận"||o.trangThai==="Đã tiếp nhận";
+    const laNYC=!!o.laNYC&&!!o.clientId, laTD=!!stKey();        // v25a: người yêu cầu (đúng máy đã gửi) / Trực Đội (máy có link nội bộ)
+    let nut="";
+    if(mo){
+      if(laNYC) nut+=`<button class="btn btn-main" style="background:#c62828;margin-top:8px" onclick="huyNYC()">❌ HỦY PHIẾU (người yêu cầu)</button>`;
+      if(laTD) nut+=`<button class="btn btn-main" style="background:#c62828;margin-top:8px" onclick="huyTD()">❌ HỦY PHIẾU (Trực Đội – PIN)</button>`;
+      nut+=`<button class="btn btn-ghost" style="color:#c62828;margin-top:8px;width:100%" onclick="cancelFound('${o.id}','${o.trangThai}')">🗑 Người khác hủy (khai báo thẻ HAN + lý do)</button>`;
+    }
+    box.innerHTML=renderCard(o,"view")+(mo?'<div class="hint" style="margin-top:8px">'+(laNYC?'Máy này là máy đã gửi phiếu – người yêu cầu hủy ngay, chỉ cần ghi lý do. ':'')+(laTD?'Trực Đội hủy bằng mã PIN. ':'')+'Người khác hủy phải quét thẻ HAN (hoặc nhập tay) ở mục 1 trang Gửi phiếu và ghi lý do.</div>'+nut:'<div class="hint" style="margin-top:8px">Phiếu đang "<b>'+o.trangThai+'</b>" – không hủy được.</div>');
+    box.scrollIntoView({behavior:"smooth"});
+  }catch(e){ box.innerHTML='<div class="empty-list">Không mở được – kiểm tra kết nối.</div>'; }
+}
+async function huyNYC(){
+  const o=(window._found||[])[0]; if(!o) return;
+  const lyDo=prompt((o.trangThai==="Đã tiếp nhận"?"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy:"),""); if(lyDo===null) return;
+  if(!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
+  const r=await api({action:"cancel",clientId:o.clientId,lyDo:lyDo.trim()});
+  r.ok?toast("Đã hủy "+o.id+" – BOT đã báo Đội Cầu và nhóm hãng.","#2e7d32"):toast(r.error,"#c62828"); openHuy();
+}
+async function huyTD(){
+  const o=(window._found||[])[0]; if(!o) return;
+  const ly=prompt("Trực Đội hủy phiếu "+o.id+" theo đề nghị của hãng – ghi lý do:","Hãng đề nghị hủy"); if(ly===null) return;
+  if(!ly.trim()) return toast("Cần ghi lý do hủy.","#c62828");
+  const x=await setStatusUQ(o.id,"Không thực hiện",{lyDo:ly.trim()}); if(x&&x.ok) toast("Đã hủy "+o.id,"#2e7d32"); openHuy();
+}
 async function cancelFound(id,st){
   if(cardErr()){ toast("Quét thẻ HAN hoặc nhập tay số thẻ, họ tên của người hủy ở mục 1 trước.","#c62828"); document.querySelector('nav button[data-tab="tabNew"]').click(); return; }
   const lyDo=prompt((st==="Đã tiếp nhận"?"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy:")+"\nNgười hủy: "+$("soThe").value+" - "+$("hoTen").value,""); if(lyDo===null) return;
   if(st==="Đã tiếp nhận"&&!lyDo.trim()) return toast("Cần ghi lý do hủy.","#c62828");
-  const r=await api({action:"cancel",orderId:id,lyDo,anhThe:cardDataUrl,nguon,soThe:$("soThe").value.trim().toUpperCase(),hoTen:$("hoTen").value.trim()});
-  r.ok?toast("Đã hủy "+id+" – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); findFlight();
+  const r=await api(Object.assign({action:"cancel",orderId:id,lyDo,anhThe:cardDataUrl,nguon,soThe:$("soThe").value.trim().toUpperCase(),hoTen:$("hoTen").value.trim()},id===huyId?{t:huyT}:{}));
+  r.ok?toast("Đã hủy "+id+" – BOT đã báo NV cầu.","#2e7d32"):toast(r.error,"#c62828"); id===huyId?openHuy():findFlight();
 }
 async function cancelOrder(cid,st){
   const lyDo=prompt(st==="Đã tiếp nhận"?"Phiếu ĐÃ ĐƯỢC TIẾP NHẬN – ghi lý do hủy (bắt buộc):":"Lý do hủy (không bắt buộc):","");
@@ -787,6 +822,7 @@ async function openXl(){
 (function(){
   showStaffNav(!!stKey());
   if(tnId||tcId||xlId){ openStaffTab(); if(stKey()) openTn(); }
+  else if(huyId) setTimeout(openHuy,300);
 })();
 async function loadStaff(first){
   const box=$("staffList");
