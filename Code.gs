@@ -4,16 +4,16 @@
  *
  * Chức năng:
  *   scan    : đọc ảnh thẻ HAN (Google Drive OCR) → trả Số thẻ, Họ tên, Đơn vị, Hạn thẻ
- *   submit  : lưu ảnh thẻ (Drive) + ghi Sheet + BOT gửi ngay vào nhóm Zalo CA4
+ *   submit  : lưu ảnh thẻ (Drive) + ghi Sheet + BOT gửi ngay vào nhóm Zalo CA2A (chưa tách nhóm: CA2)
  *   mine    : người order xem trạng thái các order của mình
- *   cancel  : người order hủy order của mình (BOT báo CA4)
+ *   cancel  : người order hủy order của mình (BOT báo CA2A / CA2)
  *   list    : NV cầu xem danh sách order theo ngày (cần mã PIN)
- *   confirm : NV cầu TIẾP NHẬN / hoàn thành phiếu yêu cầu (BOT báo CA4)
+ *   confirm : NV cầu TIẾP NHẬN / hoàn thành phiếu yêu cầu (BOT báo CA2A / CA2)
  *   Giao ca 07:30 & 19:30 (v23g, chạy trong vòng 5 phút dongBoViTriACDM): bản tin cuối ca → phiếu tồn → rà soát đầu ca
  *
- * Script Properties: APP_KEY, SHEET_ID, FOLDER_ID, ZALO_BOT_TOKEN, ZALO_CHAT_ID_CA4
+ * Script Properties: APP_KEY, SHEET_ID, FOLDER_ID, ZALO_BOT_TOKEN, ZALO_CHAT_ID_CA2 (nhóm CA2 – Điều hành khai thác), ZALO_CHAT_ID_CA2A + ZALO_BOT_TOKEN_CA2A (nhóm CA2A – Tiếp nhận DV phụ trợ T2)
  *   v7: KHÔNG dùng PIN, không quản lý thẻ NV Đội Cầu. Chức năng tiếp nhận mở bằng LINK NỘI BỘ (mã STAFF_KEY tự sinh,
- *       nằm trong link tiếp nhận của tin BOT gửi nhóm CA4 + Trực Đội). Chạy layLinkNoiBo() để lấy link.
+ *       nằm trong link tiếp nhận của tin BOT gửi nhóm CA2A / CA2 + Trực Đội). Chạy layLinkNoiBo() để lấy link.
  *       Sheet DS_NGUOI_YEU_CAU tự ghi người yêu cầu (hãng HK, PVMĐ, thợ máy) phục vụ kiểm soát và đối soát ERP module 07.
  *   v6: ZALO_CHAT_ID_TRUC_DOI (1 hoặc nhiều chat_id, cách nhau dấu phẩy) – Trực Đội: đầu mối tiếp nhận,
  *       tự chuyển tiếp/phân công cho NV nhóm CA2 (BOT KHÔNG gửi CA2)
@@ -179,7 +179,7 @@ function handle_(d) {
   if (d.key !== P_('APP_KEY')) return { ok: false, error: 'Sai mã ứng dụng' };
   const staff = ['list', 'confirm', 'get', 'staffCheck', 'uqList'].indexOf(d.action) >= 0;
   if (staff && String(d.k || '') !== staffKey_())
-    return { ok: false, error: 'NO_STAFF', msg: 'Máy này chưa mở chức năng tiếp nhận. Bấm link tiếp nhận trong tin BOT (nhóm CA4 / Trực Đội) một lần.' };
+    return { ok: false, error: 'NO_STAFF', msg: 'Máy này chưa mở chức năng tiếp nhận. Bấm link tiếp nhận trong tin BOT (nhóm CA2A / CA2 / Trực Đội) một lần.' };
   if (d.action === 'staffCheck') return { ok: true };
   if (/^admin/.test(d.action || '')) return admin_(d);                 // v27: trang quản trị (#admin) – tài khoản + mật khẩu
   switch (d.action) {
@@ -215,7 +215,7 @@ function handle_(d) {
 
 /* ======================= 0. LINK NỘI BỘ ĐỘI CA (thay PIN) ======================= */
 const normThe_ = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^HAN/, '');
-/** Mã nội bộ tự sinh 1 lần, chỉ nằm trong link gửi nhóm CA4 / Trực Đội – không phát cho hãng */
+/** Mã nội bộ tự sinh 1 lần, chỉ nằm trong link gửi nhóm CA2A / CA2 / Trực Đội – không phát cho hãng */
 function staffKey_() {
   let k = P_('STAFF_KEY');
   if (!k) { k = Utilities.getUuid().replace(/-/g, '').slice(0, 16); PropertiesService.getScriptProperties().setProperty('STAFF_KEY', k); }
@@ -418,6 +418,7 @@ function submit_(d) {
     if (!(old && normCb_(old.row[C['CB đi']] || old.row[C['CB đến']]) === normCb_(d.cb) && +old.row[C['Cầu']] === +d.cau)) {
       try { canh = quetChuyen_(d); if (canh) canh = quetChuyen_(d, true); }                   // thấy sai → đọc lại ACDM mới nhất rồi mới hỏi
       catch (e) { console.error('Quét chuyến bay: ' + e); canh = null; }                       // lỗi đọc ACDM → không chặn phiếu
+      if (canh && canh.chan) return { ok: false, error: canh.chan };                                // v28h: chuyến đã rời bến > 30 phút → không cho gửi
       if (canh && d.hoiSom && !d.xacNhanSom) return { ok: false, canXacNhan: true, error: canh.hoi, hoiEn: canh.hoiEn };
     }
 
@@ -509,7 +510,7 @@ function tomTat_(r) {
   return r[0] + ' gửi ' + gioGui_(r) + ', vị trí ' + pad2_(r[C['Cầu']]) + ', ' + SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(x => x[1]).join(' + ') +
     ' (' + r[C['Trạng thái']] + (r[C['NV được phân công']] ? ' – ' + r[C['NV được phân công']] : '') + ')';
 }
-/** Có người gửi lại phiếu cùng chuyến, cùng dịch vụ → nhắc CA4 + Trực Đội về phiếu cũ (mỗi phiếu cũ tối đa 1 tin / 30 phút) */
+/** Có người gửi lại phiếu cùng chuyến, cùng dịch vụ → nhắc CA2A về phiếu cũ (mỗi phiếu cũ tối đa 1 tin / 30 phút) */
 function baoTrung_(r, d) {
   const cache = CacheService.getScriptCache(), key = 'trung_' + r[0];
   if (cache.get(key)) return;
@@ -553,6 +554,7 @@ function quetChuyen_(d, docMoi) {
       const x = gioMs_(f.o.xong, new Date(f.d));
       loi.push('Chuyến ' + cb + ' đã rời bến lúc ' + hm(x) + ' ngày ' + dm(x) + '.'); en.push('Flight ' + cb + ' already departed at ' + hm(x) + ' on ' + dm(x) + '.');
       ghi.push('chuyến ' + cb + ' đã rời bến ' + hm(x) + ' ' + dm(x));
+      if (x < now - 30 * 60e3) var chan = 'Chuyến ' + cb + ' đã rời bến lúc ' + hm(x) + ' ngày ' + dm(x) + ' (ACDM) – không lập phiếu cho chuyến đã đi. Kiểm tra lại NGÀY BAY / số hiệu (Flight already departed).';
     }
     if (standNo_(f.o.cau) >= 0 && !dungVt(f)) {
       loi.push('ACDM ghi chuyến ' + cb + ' ở vị trí ' + f.o.cau + ', phiếu chọn vị trí ' + vt + '.'); en.push('A-CDM shows flight ' + cb + ' at stand ' + f.o.cau + ', but stand ' + vt + ' was selected.');
@@ -563,6 +565,7 @@ function quetChuyen_(d, docMoi) {
       som = { con: con, t: f.t, tobt: hm(f.t) + ' ' + dm(f.t), bao: hm(f.t - hangDoiGio_() * H) + ' ' + dm(f.t - hangDoiGio_() * H), p: p };
     }
   }
+  if (typeof chan !== 'undefined' && chan) return { chan: chan, ghi: ghi.join('; ') };
   if (!loi.length && !som) return null;
   if (!loi.length) {                                                                            // chỉ gửi sớm → cảnh báo, phiếu xếp hàng đợi
     const ph = Math.round(hangDoiGio_() * 60);
@@ -582,6 +585,23 @@ function quetChuyen_(d, docMoi) {
     hoiEn: en.join('\n') + '\n\nPlease check the flight details.\nTap Cancel to correct, or OK to send anyway.' };
 }
 
+/** v28h – CHẶN KHI LẬP PHIẾU: ngày phục vụ đã qua / quá xa, giờ đóng cấp đã qua (phiếu "báo bù" dịch vụ cũ không được lập qua app) */
+const CHAN_QUA_PHUT = 60;
+function chanNgay_(d) {
+  const nd = parseD_(d.ngay); if (!(nd instanceof Date) || isNaN(nd)) return 'Ngày phục vụ không hợp lệ';
+  const now = Date.now(), h = new Date(), homNay = new Date(h.getFullYear(), h.getMonth(), h.getDate()).getTime(), dm = t => Utilities.formatDate(new Date(t), TZ, 'dd/MM/yyyy');
+  if (nd.getTime() > homNay + 86400e3) return 'Ngày phục vụ ' + dm(nd) + ' quá xa – chỉ lập phiếu cho hôm nay hoặc ngày mai (Requests only for today or tomorrow).';
+  if (nd.getTime() < homNay - 86400e3) return 'Ngày phục vụ ' + dm(nd) + ' đã qua – không lập phiếu cho ngày cũ. Kiểm tra lại NGÀY BAY (Service date is in the past).';
+  let denMax = null;
+  for (const k of ['dien', 'khi']) {
+    if (!d[k] || !d[k].den) continue;
+    const t = gioMs_(d[k].den, nd); if (t === null || isNaN(t)) continue;
+    denMax = Math.max(denMax || 0, t);
+    if (t < now - CHAN_QUA_PHUT * 60e3) return 'Giờ đóng cấp ' + TEN_TB[k] + ' ' + Utilities.formatDate(new Date(t), TZ, 'HH:mm dd/MM') + ' đã qua – không lập phiếu cho dịch vụ đã kết thúc. Kiểm tra lại NGÀY và GIỜ cấp (Service end time is in the past).';
+  }
+  if (nd.getTime() < homNay && denMax === null) return 'Ngày phục vụ ' + dm(nd) + ' là hôm qua – chỉ chấp nhận khi có giờ cấp chưa kết thúc. Kiểm tra lại NGÀY BAY.';
+  return '';
+}
 const nhapTay_ = d => d && d.nguon === 'Nhập tay (không ảnh)' && !d.anhThe;
 function validate_(d) {
   const tay = nhapTay_(d);
@@ -590,6 +610,7 @@ function validate_(d) {
   if (tay && !/\d{4,}/.test(d.soThe)) return 'Số thẻ nhập tay chưa đúng (cần có ít nhất 4 chữ số)';
   if (tay && !/\S+\s+\S+/.test(String(d.hoTen).trim())) return 'Nhập đầy đủ họ và tên người yêu cầu';
   if (!d.ngay || !d.cau) return 'Thiếu ngày hoặc cầu';
+  const cn = chanNgay_(d); if (cn) return cn;                                                   // v28h: chặn phiếu sai ngày / dịch vụ đã qua
   if (CAU_T2.indexOf(+d.cau) < 0) return 'Vị trí ' + d.cau + ' không có cầu hành khách T2';
   if (!d.cb) return 'Chưa chọn chuyến bay';
   if (!d.dien && !d.nuoc && !d.khi) return 'Chưa chọn dịch vụ';
@@ -705,6 +726,8 @@ function cancel_(clientId, lyDo, nguoiHuy) {
   m.line().add('🙋 HÃNG HỦY · người hủy: ' + nh.ten, ['b']).line().add('📝 Lý do: ' + (nh.lyDo || '(không ghi)'));
   if (st === 'Đã tiếp nhận') m.line().add('⚠️ Phiếu đã được TIẾP NHẬN' + (f.row[C['NV được phân công']] ? ' – NV ' + f.row[C['NV được phân công']] : '') + ' dừng chuẩn bị, không cấp dịch vụ', ['b']);
   sendNoiBo_(m);
+  if (st === 'Đã tiếp nhận') guiCA2_(msgCA2_(f.row, '❌ HÃNG HỦY – DỪNG CẤP PHIẾU', [['Người hủy: ' + nh.ten], ['Lý do: ' + (nh.lyDo || '(không ghi)'), ['b']],
+    f.row[C['NV được phân công']] ? ['👷 NV ' + f.row[C['NV được phân công']] + ' dừng chuẩn bị, không cấp dịch vụ', ['b']] : null], false));
   notifyHang_('❌ ' + cb + ' · vị trí ' + pad2_(f.row[C['Cầu']]) + ': phiếu yêu cầu ' + f.row[0] + ' đã HỦY theo đề nghị của hãng' + (st === 'Đã tiếp nhận' ? ' (phiếu đã được Đội Cầu tiếp nhận)' : '') + '. Người hủy: ' + nh.ten + '. Lý do: ' + (nh.lyDo || '(không ghi)') + '.');
   return { ok: true };
 }
@@ -786,8 +809,16 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong) {
       }
       hang = (status === 'Báo ảo' ? '🚫 ' : '⛔ ') + cb + ' · vị trí ' + vt + ': phiếu yêu cầu ' + id + ' ' + status.toUpperCase() + ' – ' + lyDo;
     }
-    if (status === 'Đã tiếp nhận') { m.line().add('❌ Link HỦY phiếu (Trực Đội / người yêu cầu hủy ngay; người khác khai báo thẻ + lý do): ' + huyLink_(id)); sendZalo_(m); }   // Trực Đội vừa thao tác → chỉ báo CA4
-    else sendNoiBo_(m);                                                    // CA4 + Trực Đội
+    if (status === 'Đã tiếp nhận') {
+      m.line().add('❌ Link HỦY phiếu (Trực Đội / người yêu cầu hủy ngay; người khác khai báo thẻ + lý do): ' + huyLink_(id));
+      sendZalo_(m, CA2A_() || undefined);                                // Trực Đội vừa thao tác → chỉ báo nhóm tiếp nhận (CA2A, hoặc CA2 khi chưa tách)
+      guiCA2_(msgCA2_(r, '✅ PHÂN CÔNG CẤP DỊCH VỤ', [['Trực Đội tiếp nhận: ' + (nv || '')], ['👷 NV thực hiện: ' + (phanCong || r[C['NV được phân công']] || '(Trực Đội phân công trực tiếp)'), ['b']]], true));
+    } else {
+      sendNoiBo_(m);                                                     // CA2A (hoặc CA2 + Trực Đội khi chưa tách)
+      if (r[C['Trạng thái']] === 'Đã tiếp nhận' && status !== 'Hoàn thành')   // phiếu đã giao NV → CA2 phải biết để dừng
+        guiCA2_(msgCA2_(r, (status === 'Báo ảo' ? '🚫 BÁO ẢO' : status === 'Hủy' ? '❌ HỦY' : '⛔ KHÔNG THỰC HIỆN') + ' – DỪNG CẤP PHIẾU',
+          [['Lý do: ' + lyDo, ['b']], r[C['NV được phân công']] ? ['👷 NV ' + r[C['NV được phân công']] + ' dừng chuẩn bị, không cấp dịch vụ', ['b']] : null], false));
+    }
     notifyHang_(hang, status === 'Đã tiếp nhận' ? id : '');
     return { ok: true };
   } finally { lock.releaseLock(); }
@@ -863,11 +894,48 @@ function notifyHang_(text, huyId) {
 
 /** Danh sách chat_id trong 1 Script Property (cho phép nhiều, cách nhau dấu phẩy/xuống dòng) */
 function chatIds_(k) { return String(P_(k) || '').split(/[,;\s]+/).filter(String); }
-/** Gửi nội bộ: nhóm CA4 + Trực Đội (Trực Đội tự chuyển tiếp cho nhóm CA2) */
+/**
+ * v28 – CHIA LUỒNG TIN (28/12/2026). ZALO_CHAT_ID_CA2 = nhóm CA2 – Điều hành khai thác (thuộc tính cũ ZALO_CHAT_ID_CA4 tự chuyển sang tên mới).
+ *  - Có ZALO_CHAT_ID_CA2A (CA2A – Nhóm tiếp nhận dịch vụ phụ trợ T2): mọi tin làm việc (phiếu mới, nhắc, khẩn, đổi vị trí, gộp, ERP, giao ca…)
+ *    gửi CA2A; nhóm CA2 chỉ nhận KẾT QUẢ: tin phân công gọn (kèm link báo cấp xong), hủy / không TH / đổi vị trí phiếu ĐÃ tiếp nhận,
+ *    tóm tắt giao ca 1–2 dòng. Tin riêng Trực Đội (ZALO_CHAT_ID_TRUC_DOI) chỉ còn 🚨 KHẨN.
+ *  - Chưa khai báo / xóa ZALO_CHAT_ID_CA2A → chạy như cũ (CA2 + Trực Đội nhận tất cả).
+ */
+const CA2A_ = () => String(P_('ZALO_CHAT_ID_CA2A') || '').trim();
+/** Mã nhóm CA2 – Điều hành khai thác. Thuộc tính cũ ZALO_CHAT_ID_CA4 (tên nhóm trước 28/12/2026) tự chuyển sang ZALO_CHAT_ID_CA2 một lần */
+function CA2_() {
+  let v = P_('ZALO_CHAT_ID_CA2');
+  if (!v && P_('ZALO_CHAT_ID_CA4')) {
+    v = P_('ZALO_CHAT_ID_CA4');
+    try { const pr = PropertiesService.getScriptProperties(); pr.setProperty('ZALO_CHAT_ID_CA2', v); pr.deleteProperty('ZALO_CHAT_ID_CA4'); console.log('Đã chuyển ZALO_CHAT_ID_CA4 → ZALO_CHAT_ID_CA2'); } catch (e) { console.error(e); }
+  }
+  return v;
+}
+/** Gửi nội bộ: CA2A (nếu có) – hoặc như cũ: nhóm CA2 + Trực Đội */
 function sendNoiBo_(m) {
+  if (CA2A_()) return sendZalo_(m, CA2A_());
   const ok = sendZalo_(m);
   chatIds_('ZALO_CHAT_ID_TRUC_DOI').forEach(id => { try { sendZalo_(m, id); } catch (e) { console.error(e); } });
   return ok;
+}
+/** Tin KẾT QUẢ cho nhóm CA2 – chỉ gửi khi đã tách nhóm CA2A (chưa tách thì tin đã có ở CA2 qua sendNoiBo_) */
+function guiCA2_(m) { if (!CA2A_()) return false; try { return sendZalo_(m); } catch (e) { console.error(e); return false; } }
+/** Tin riêng Trực Đội khi đã tách CA2A (chỉ dùng cho 🚨 KHẨN) */
+function guiTrucDoiRieng_(m) { if (!CA2A_()) return; chatIds_('ZALO_CHAT_ID_TRUC_DOI').forEach(id => { try { sendZalo_(m, id); } catch (e) { console.error(e); } }); }
+/** Tin gọn gửi CA2: dịch vụ, giờ, vị trí, NV thực hiện; kèm link báo cấp xong (nội bộ) */
+function msgCA2_(r, tieuDe, dong, luuY) {
+  // v28d – mẫu anh Thanh Nam chốt 28/12/2026: tiêu đề + SỐ phiếu / * VỊ TRÍ · CB · ngày / • dịch vụ / Trực Đội, NV / Lưu ý
+  const m = new ZMsg_(), B = ['b'], RB = ['b', DO];
+  m.add(tieuDe + ' SỐ ' + r[0], RB);
+  m.line().add('* VỊ TRÍ ' + pad2_(r[C['Cầu']]) + ' · ' + cbTA_(r) + ' · ' + fmtD_(r[C['Ngày phục vụ']]).slice(0, 5), B);
+  const hm = x => x instanceof Date ? Utilities.formatDate(x, TZ, 'HH:mm') : String(x || '').slice(-5);
+  SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).forEach(([k, t, ma]) => m.line().add('• ' + ma + ' ' + r[C[t + ' - loại']], RB)
+    .add((k !== 'nuoc' && r[C[t + ' - thiết bị']] ? ' (' + r[C[t + ' - thiết bị']] + ')' : '') +
+      (k === 'nuoc' ? (r[C['Nước - lượng']] ? ' · ' + r[C['Nước - lượng']] + (r[C['Nước - ĐV lượng']] === '%' ? '%' : ' ' + (r[C['Nước - ĐV lượng']] || '')) : '')
+                    : (r[C[t + ' - từ']] ? ' · ' + hm(r[C[t + ' - từ']]) + '–' + hm(r[C[t + ' - đến']]) : ''))));
+  (dong || []).filter(Boolean).forEach(x => m.line().add(x[0], x[1] || []));
+  if (luuY) m.line().add('Lưu ý: ', B).add('Báo Trực Đội hoặc hãng chủ động hủy phiếu (nếu có) và cập nhật ERP (nếu cấp xong).');
+  return m;
 }
 /** Gửi thử 1 tin tới Trực Đội (kiểm tra ZALO_CHAT_ID_TRUC_DOI) */
 function guiThuTrucDoi() {
@@ -899,7 +967,7 @@ ZMsg_.prototype.add = function (s, st) {
 };
 ZMsg_.prototype.line = function () { if (this.text) this.text += '\n'; return this; };
 
-/** Tin order gửi nhóm CA4: VỊ TRÍ + DỊCH VỤ chữ đỏ đậm; cảnh báo, mã order in đậm */
+/** Tin order gửi nhóm CA2A: VỊ TRÍ + DỊCH VỤ chữ đỏ đậm; cảnh báo, mã order in đậm */
 function msgOrder_(r, old, lyDo, nguoiKhac, pre) {
   const m = new ZMsg_(), B = ['b'], RB = ['b', DO];
   if (pre) pre(m);
@@ -944,12 +1012,13 @@ function msgOrder_(r, old, lyDo, nguoiKhac, pre) {
 
 
 /**
- * Gửi tin vào nhóm Zalo CA4 – gọi ngay khi có form gửi lên (trigger theo sự kiện).
+ * Gửi tin Zalo (mặc định nhóm CA2; truyền chatIdOverride để gửi CA2A / nhóm hãng / Trực Đội) – gọi ngay khi có form gửi lên (trigger theo sự kiện).
  * Viết theo Zalo Bot Platform: bot-api.zaloplatforms.com/bot<TOKEN>/sendMessage.
  * Nếu BOT_CA đang dùng hàm gửi khác → chỉ thay nội dung hàm này.
  */
 function sendZalo_(msg, chatIdOverride) {
-  const token = P_('ZALO_BOT_TOKEN'), chatId = chatIdOverride || P_('ZALO_CHAT_ID_CA4');
+  const chatId = chatIdOverride || CA2_();
+  const token = (chatId && chatId === CA2A_() && P_('ZALO_BOT_TOKEN_CA2A')) || P_('ZALO_BOT_TOKEN');   // v28a: nhóm CA2A có thể dùng BOT thứ 2 (BOT 1 tối đa 3 nhóm)
   if (!token || !chatId) { console.warn('Chưa cấu hình BOT Zalo'); return false; }
   const text = (typeof msg === 'string' ? msg : msg.text).slice(0, 2000);
   const styles = typeof msg === 'string' ? [] : msg.styles;
@@ -963,7 +1032,7 @@ function sendZalo_(msg, chatIdOverride) {
   return send({ chat_id: chatId, text: text });               // dự phòng: gửi chữ thường nếu định dạng bị từ chối
 }
 
-/** Gửi thử 1 tin order mẫu có định dạng (chữ đỏ đậm) vào nhóm CA4 */
+/** Gửi thử 1 tin order mẫu có định dạng (chữ đỏ đậm) vào nhóm CA2A (chưa tách: CA2) */
 function guiThuDinhDang() {
   const r = HEADERS.map(() => '');
   const set = (h, v) => r[C[h]] = v;
@@ -977,7 +1046,7 @@ function guiThuDinhDang() {
   console.log(m.text); console.log(JSON.stringify(m.styles));
   console.log(sendZalo_(m));
 }
-function layChatIdNhomCA4() {
+function layChatIdNhomCA2() {
   console.log(UrlFetchApp.fetch('https://bot-api.zaloplatforms.com/bot' + P_('ZALO_BOT_TOKEN') + '/getUpdates',
     { method: 'post', contentType: 'application/json', payload: '{}', muteHttpExceptions: true }).getContentText());
 }
@@ -1003,14 +1072,37 @@ function layChatIdNhomHang() {
   walk(js.result);
   const ids = Object.keys(seen);
   if (!ids.length) return console.log('Không thấy tin nhắn nào. Nhắn lại 1 tin có tag @BOT trong nhóm hãng rồi chạy ngay. Dữ liệu: ' + txt);
-  ids.forEach(id => console.log('chat_id = ' + id + ' | ' + JSON.stringify(seen[id]) + (id === P_('ZALO_CHAT_ID_CA4') ? '  ← đây là nhóm CA4' : '')));
-  console.log('→ Copy chat_id của NHÓM HÃNG (loại GROUP, không phải CA4) vào Thuộc tính tập lệnh ZALO_CHAT_ID_HANG, rồi chạy guiThuNhomHang.');
+  ids.forEach(id => console.log('chat_id = ' + id + ' | ' + JSON.stringify(seen[id]) + (id === CA2_() ? '  ← đây là nhóm CA2' : '')));
+  console.log('→ Copy chat_id của NHÓM HÃNG (loại GROUP, không phải CA2) vào Thuộc tính tập lệnh ZALO_CHAT_ID_HANG, rồi chạy guiThuNhomHang.');
 }
 function guiThuNhomHang() {
   if (!P_('ZALO_CHAT_ID_HANG')) return console.log('Chưa khai báo ZALO_CHAT_ID_HANG');
   console.log(sendZalo_('✅ BOT Phiếu yêu cầu dịch vụ phụ trợ – Đội Cầu hành khách Nội Bài: kết nối nhóm thành công. Nhóm sẽ nhận thông báo khi phiếu yêu cầu được tiếp nhận / hoàn thành / hủy.', P_('ZALO_CHAT_ID_HANG')));
 }
-function guiThuZalo() { console.log(sendZalo_('✅ Test BOT: ứng dụng Phiếu yêu cầu dịch vụ phụ trợ → nhóm CA4 kết nối thành công.')); }
+function guiThuZalo() { console.log(sendZalo_('✅ Test BOT: ứng dụng Phiếu yêu cầu dịch vụ phụ trợ → nhóm CA2 kết nối thành công.')); }
+/** v28: LẤY CHAT_ID NHÓM CA2A – thêm BOT vào nhóm CA2A, nhắn 1 tin có tag @BOT trong nhóm, chạy hàm này NGAY (1–2 phút) → xem Nhật ký */
+function layChatIdNhomCA2A() {
+  const tk = P_('ZALO_BOT_TOKEN_CA2A') || P_('ZALO_BOT_TOKEN');           // v28a: ưu tiên BOT thứ 2 nếu đã khai báo
+  console.log('Đang đọc tin của ' + (P_('ZALO_BOT_TOKEN_CA2A') ? 'BOT thứ 2 (ZALO_BOT_TOKEN_CA2A)' : 'BOT chính (ZALO_BOT_TOKEN)'));
+  const res = UrlFetchApp.fetch('https://bot-api.zaloplatforms.com/bot' + tk + '/getUpdates',
+    { method: 'post', contentType: 'application/json', payload: JSON.stringify({ timeout: 30 }), muteHttpExceptions: true });
+  const txt = res.getContentText(); let js = {};
+  try { js = JSON.parse(txt); } catch (e) { return console.log('Phản hồi lạ: ' + txt); }
+  if (!js.ok) return console.log('Zalo trả lỗi: ' + txt + (/408|timeout/i.test(txt) ? '\n→ Chưa có tin mới: vào nhóm CA2A nhắn 1 tin có tag @BOT rồi chạy lại NGAY.' : '') +
+    (/webhook/i.test(txt) ? '\n→ BOT này đang gắn webhook ở dự án khác – dùng BOT mới riêng cho CA2A.' : ''));
+  const seen = {}, walk = o => { if (!o || typeof o !== 'object') return;
+    if (o.chat && o.chat.id) seen[o.chat.id] = { loai: o.chat.chat_type || o.chat.type || '', tieuDe: o.chat.title || o.chat.display_name || '', noiDung: o.text || '' };
+    Object.keys(o).forEach(k => walk(o[k])); };
+  walk(js.result);
+  const ten = { ZALO_CHAT_ID_CA2: 'nhóm CA2', ZALO_CHAT_ID_HANG: 'nhóm hãng', ZALO_CHAT_ID_CA2A: 'nhóm CA2A (đã khai báo)' };
+  const ids = Object.keys(seen); if (!ids.length) return console.log('Không thấy tin nào. Nhắn lại 1 tin có tag @BOT trong nhóm CA2A rồi chạy ngay.');
+  ids.forEach(id => { const k = Object.keys(ten).find(x => P_(x) === id); console.log('chat_id = ' + id + ' | ' + JSON.stringify(seen[id]) + (k ? '  ← ' + ten[k] : '')); });
+  console.log('→ Copy chat_id của NHÓM CA2A (loại GROUP, chưa có ghi chú ←) vào Script Properties ZALO_CHAT_ID_CA2A, rồi chạy guiThuCA2A.');
+}
+function guiThuCA2A() {
+  if (!CA2A_()) return console.log('Chưa khai báo ZALO_CHAT_ID_CA2A');
+  console.log(sendZalo_('✅ BOT Phiếu yêu cầu dịch vụ phụ trợ: nhóm CA2A – Tiếp nhận dịch vụ phụ trợ T2 kết nối thành công. Từ nay phiếu mới, nhắc, cảnh báo gửi tại đây; nhóm CA2 chỉ nhận tin phân công và kết quả.', CA2A_()));
+}
 
 /** Kiểm tra đọc thẻ: tải 1 ảnh thẻ lên Drive, dán ID file vào đây rồi Run */
 function thuDocThe() {
@@ -1082,6 +1174,7 @@ function giaoCa_(now) {
   PropertiesService.getScriptProperties().setProperty('GIAO_CA_LAST', khoa);
   try { doiKhopERP(); } catch (e) { console.error('Đối khớp ERP trước giao ca: ' + e); }   // v23h: tự hoàn thành theo ERP trước khi lập bản tin
   try { banTinCuoiCa_(); } catch (e) { console.error('Bản tin giao ca: ' + e); }
+  try { tuDongDongPhieuTon_(now); } catch (e) { console.error('Tự đóng phiếu tồn: ' + e); }
   try { guiChuaHoanThanh_(now); } catch (e) { console.error('Phiếu chưa hoàn thành: ' + e); }
   try { kiemTraLo_(now, moc); } catch (e) { console.error('Rà soát đầu ca: ' + e); }
 }
@@ -1128,6 +1221,8 @@ function banTinCuoiCa_() {
     const ly = String(r[C['Lý do (hủy/sửa/không TH)']]).replace(/^Người yêu cầu hủy:?\s*/, '').replace(/\s*\[.*$/, '') || '(không ghi lý do)';
     return { id: r[0], cb: cbTA_(r), ly, daTN: /Trực Đội tiếp nhận/.test(r[C['Lịch sử']]) };
   }).filter(Boolean);
+  if (CA2A_()) guiCA2_('📊 Phụ trợ T2 – ca ' + (now.getHours() < 12 ? 'đêm' : 'ngày') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM') + ': ' + ca.length + ' phiếu (⚡' + cnt('Điện - loại') + ' · 💧' + cnt('Nước - loại') + ' · 🌬' + cnt('Khí - loại') + ')' +
+    ' · chờ tiếp nhận ' + cho.length + ' · đã tiếp nhận chưa hoàn thành ' + daTN.length + (quaGio.length ? ' (⚠️ ' + quaGio.length + ' quá giờ)' : '') + '\n👉 Chi tiết, danh sách tồn: nhóm CA2A.');
   sendZalo_([
     '📊 BẢN TIN PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ – CA ' + (now.getHours() < 12 ? 'ĐÊM' : 'NGÀY') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy'),
     '• Phiếu yêu cầu trong ca: ' + ca.length + ' phiếu – số lượt dịch vụ: ⚡' + cnt('Điện - loại') + ' · 💧' + cnt('Nước - loại') + ' · 🌬' + cnt('Khí - loại'),
@@ -1141,7 +1236,7 @@ function banTinCuoiCa_() {
     hangHuy.length ? '• ❌ Hãng hủy trong ca: ' + hangHuy.length + ' phiếu (' + hangHuy.filter(x => x.daTN).length + ' phiếu đã tiếp nhận) → ' + hangHuy.slice(0, 10).map(x => x.id + '/' + x.cb + ' – ' + x.ly).join('; ') + (hangHuy.length > 10 ? ' (+' + (hangHuy.length - 10) + ')' : '') : '',
     erp,
     '👉 Ca sau rà soát, cập nhật trạng thái trước khi bàn giao.'
-  ].filter(String).join('\n'));
+  ].filter(String).join('\n'), CA2A_() || undefined);
   try { xuLyPhieuCu_(true, true); } catch (er) { console.error('Rà phiếu khi giao ca: ' + er); }   // v23c: tự chạy khi giao ca
 }
 
@@ -1671,12 +1766,12 @@ function columnLetter_(n) { let s = ''; while (n > 0) { const m = (n - 1) % 26; 
  * Chạy 5 phút/lần (cài bằng caiDatDongBoViTri). Với phiếu "Chờ tiếp nhận" / "Đã tiếp nhận" của hôm qua–hôm nay–ngày mai:
  * tra chuyến bay trên ACDM (cùng số hiệu + Đi/Đến + ngày); nếu ACDM ghi vị trí đỗ khác vị trí trên phiếu:
  *  - vị trí mới là cầu T2 → phiếu TỰ CHUYỂN sang vị trí mới, chọn lại thiết bị GPU/PCA tại vị trí mới, ghi lịch sử,
- *    báo CA4 + Trực Đội (kèm link tiếp nhận nếu phiếu chưa tiếp nhận) và báo nhóm hãng (không kèm link nội bộ);
+ *    báo CA2A (kèm link tiếp nhận nếu phiếu chưa tiếp nhận) và báo nhóm hãng (không kèm link nội bộ);
  *  - vị trí mới không có cầu (vị trí xa / T1) → GIỮ phiếu, báo 1 lần để Trực Đội liên hệ hãng xử lý.
  * v11 (24/12/2026): TRƯỚC KHI hủy phiếu phải KIỂM TRA LẠI trên ACDM (kiemTraViTri_):
  *  - tìm đúng chuyến theo GIỜ PHỤC VỤ trên phiếu (xét cả ngày bay hôm trước / hôm sau), bỏ chuyến đã rời bến trước khi gửi phiếu;
  *  - đọc lại dữ liệu ACDM mới nhất và kiểm tra vị trí mới có tàu khác đang chiếm không;
- *  - không đúng / vị trí mới đang có tàu → GIỮ NGUYÊN phiếu, báo "PHIẾU BÁO ẢO" / "CHƯA XÁC MINH" 1 lần cho CA4 + Trực Đội (không báo nhóm hãng).
+ *  - không đúng / vị trí mới đang có tàu → GIỮ NGUYÊN phiếu, báo "PHIẾU BÁO ẢO" / "CHƯA XÁC MINH" 1 lần cho CA2A (không báo nhóm hãng).
  *  Lưu ý: đây KHÔNG phải trạng thái "Báo ảo" của phiếu – không tính lỗi cho thẻ người yêu cầu.
  */
 
@@ -1787,7 +1882,7 @@ function kiemTraViTri_(r, loai, cb, ngay, lay, layMoi) {
   return { kq: 'doi', f: f };
 }
 
-/** Tin báo CA4 + Trực Đội: tin đổi vị trí không đúng / chưa xác minh – phiếu giữ nguyên */
+/** Tin báo CA2A: tin đổi vị trí không đúng / chưa xác minh – phiếu giữ nguyên */
 function msgBaoAo_(r, cb, cu, x) {
   const m = new ZMsg_(), B = ['b'], ao = x.kq === 'ao';
   m.add((ao ? '🚫 PHIẾU BÁO ẢO' : '❓ CHƯA XÁC MINH ĐỔI VỊ TRÍ') + ' · ' + cb + ' · ' + pad2_(cu) + ' → ' + x.sai.cau, ['b', DO]);
@@ -1857,6 +1952,7 @@ function dongBoViTriACDM() {
         sh.getRange(row, C['ACDM đổi vị trí'] + 1).setValue(ghi + ' lúc ' + gio);
         log_(sh, row, 'ACDM: chuyến ' + cb + ' chuyển ra vị trí ' + f.cau + ' (không có cầu) – giữ phiếu, chờ Trực Đội xử lý');
         sendNoiBo_(msgDoiViTri_(r, cu, f.cau, null, true));
+        if (r[C['Trạng thái']] === 'Đã tiếp nhận') guiCA2_(msgCA2_(r, '🔀 ACDM ĐỔI VỊ TRÍ – PHIẾU', [['Vị trí mới ' + f.cau + ' không có cầu hành khách', ['b']], ['⚠️ Phiếu giữ nguyên, chờ Trực Đội xử lý – NV ' + (r[C['NV được phân công']] || '') + ' tạm dừng', ['b']]], false));
         notifyHang_('⚠️ Chuyến ' + cb + ' (' + fmtD_(ngay) + ') được ACDM chuyển từ vị trí ' + pad2_(cu) + ' ra vị trí ' + f.cau + ' (không có cầu hành khách). Phiếu ' + r[0] + ' chưa thực hiện được – Đội Cầu hành khách sẽ liên hệ đại diện hãng.');
         doi++; return;
       }
@@ -1876,6 +1972,7 @@ function dongBoViTriACDM() {
         boDV.forEach(k => m.line().add('• ' + thay[k].note));
         if (r[C['NV được phân công']] || r[C['NV tiếp nhận']]) m.line().add('⚠️ Phiếu đã tiếp nhận (' + (r[C['NV được phân công']] || r[C['NV tiếp nhận']]) + ') – dừng chuẩn bị, không cấp.', ['b']);
         sendNoiBo_(m);
+        if (r[C['Trạng thái']] === 'Đã tiếp nhận') guiCA2_(msgCA2_(r, '⛔ KHÔNG THỰC HIỆN (ACDM ĐỔI VỊ TRÍ ' + pad2_(cu) + ' → ' + pad2_(moi) + ') – PHIẾU', boDV.map(k => ['• ' + thay[k].note]).concat([['👷 NV ' + (r[C['NV được phân công']] || '') + ' dừng chuẩn bị, không cấp', ['b']]]), false));
         notifyHang_('🔀 Chuyến ' + cb + ' (' + fmtD_(ngay) + ') đổi vị trí đỗ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' theo ACDM. ' +
           boDV.map(k => thay[k].note).join(' ') + ' Phiếu ' + r[0] + ' (' + boDV.map(dvTxt).join(', ') + ') chuyển KHÔNG THỰC HIỆN.');
         doi++; return;
@@ -1906,6 +2003,8 @@ function dongBoViTriACDM() {
         Object.keys(thay).forEach(k => { if (thay[k].note) m.line().add('⚠️ ' + TEN_TB[k] + (thay[k].bo ? ' (' + r[C[SVC_LIST.find(x => x[0] === k)[1] + ' - loại']] + ') BỎ KHỎI PHIẾU MỚI' : '') + ': ' + thay[k].note, ['b']); });
         m.line().add('✅ Phiếu mới tự tạo:', ['b']).line();
       }));
+      if (r[C['Trạng thái']] === 'Đã tiếp nhận') guiCA2_(msgCA2_(r, '🔀 ACDM ĐỔI VỊ TRÍ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' – HỦY PHIẾU', [['⚠️ Phiếu này TỰ HỦY, thay bằng phiếu ' + newId + ' tại vị trí ' + pad2_(moi), ['b', DO]],
+        ['👷 NV ' + (r[C['NV được phân công']] || '') + ' KHÔNG cấp tại vị trí ' + pad2_(cu) + ' – chờ Trực Đội phân công lại', ['b']]], false));
       const ghiChuHang = Object.keys(thay).filter(k => thay[k].note && !thay[k].bo).map(k => TEN_TB[k] + ': ' + thay[k].note).join('; ');
       notifyHang_('🔀 Chuyến ' + cb + ' (' + fmtD_(ngay) + ') đổi vị trí đỗ ' + pad2_(cu) + ' → ' + pad2_(moi) + ' theo ACDM. Phiếu ' + r[0] +
         ' đã TỰ HỦY; phiếu mới ' + newId + ' tự tạo tại vị trí ' + pad2_(moi) + (boDV.length ? ' với ' + conDV.map(k => TEN_TB[k]).join(', ') + '; ' + boDV.map(dvTxt).join(', ') + ' KHÔNG cấp được tại vị trí mới (' + boDV.map(k => thay[k].note.replace(/\.$/, '')).join('; ') + ')' : ' (giữ nguyên dịch vụ, thời gian)') + (ghiChuHang ? '. Lưu ý: ' + ghiChuHang : '') + '. Hãng không cần thao tác với phiếu mới.', newId);
@@ -1921,7 +2020,7 @@ function dongBoViTriACDM() {
 }
 
 /**
- * v10: Phiếu "Chờ tiếp nhận" quá 5 phút (NHAC_XN_PHUT) chưa được Trực Đội / NV xác nhận → BOT nhắc CA4 + Trực Đội,
+ * v10: Phiếu "Chờ tiếp nhận" quá 5 phút (NHAC_XN_PHUT) chưa được Trực Đội / NV xác nhận → BOT nhắc CA2A,
  * lặp lại mỗi lần trigger 5 phút chạy cho tới khi phiếu được tiếp nhận (hoặc hủy). Không nhắc phiếu của ngày đã qua > 1 ngày.
  */
 function nhacXacNhan_() {
@@ -1962,7 +2061,7 @@ function giaoCaSat_(r) {
   return '⚠️ PHIẾU GIAO CA: mở cấp ' + hm(g.tu) + ' sát giờ giao ca ' + hm(moc) + ' – Trực Đội CA GIAO tiếp nhận và phân công NV trước khi về.';
 }
 
-/** v24b: tin 🚨 KHẨN gửi nhóm CA4 (= nhóm CA2) + Trực Đội khi phiếu chưa tiếp nhận quá 15 phút hoặc còn ≤ 30 phút đến giờ mở cấp */
+/** v24b: tin 🚨 KHẨN gửi nhóm CA2A + tin riêng Trực Đội khi phiếu chưa tiếp nhận quá 15 phút hoặc còn ≤ 30 phút đến giờ mở cấp */
 function guiKhan_(r, n, con) {
   const m = new ZMsg_(), B = ['b'], RB = ['b', DO];
   const loai = r[C['Loại chuyến']] || (r[C['CB đến']] ? 'Đến' : 'Đi'), cb = loai === 'Đến' ? r[C['CB đến']] : r[C['CB đi']];
@@ -1976,7 +2075,8 @@ function guiKhan_(r, n, con) {
   if (td.length) m.line().add('👤 Trực Đội đang trực: ' + td.join(', '), B);
   const sat = giaoCaSat_(r); if (sat) m.line().add(sat, B);
   m.line().add('Đề nghị Trực Đội / NV gần vị trí nhất tiếp nhận và phục vụ NGAY:', B).line().add('👉 ' + appUrl_() + '#tn=' + r[0] + '&nv=' + staffKey_());
-  return !!sendNoiBo_(m);
+  const ok = !!sendNoiBo_(m); guiTrucDoiRieng_(m);                      // v28: KHẨN là tin duy nhất còn gửi riêng Trực Đội
+  return ok;
 }
 
 function msgNhac_(r, n) {
@@ -2016,7 +2116,7 @@ function msgDoiViTri_(r, cu, moi, thay, ngoaiCau) {
 
 /* ======================= 10. KIỂM TRA PHIẾU HÀNG LOẠT / ĐẦU CA (v19 – 24/12/2026) ======================= */
 /**
- * Chạy cùng trigger 5 phút (dongBoViTriACDM). BOT gửi CA4 + Trực Đội 1 tin tổng hợp:
+ * Chạy cùng trigger 5 phút (dongBoViTriACDM). BOT gửi CA2A 1 tin tổng hợp:
  *  (a) LÔ PHIẾU: cùng 1 thẻ gửi ≥ LO_MIN phiếu trong 30 phút (gửi xong ≥ 5 phút) – rà 1 lần;
  *  (b) ĐẦU CA: 07:30 và 19:30 (cùng lúc giao ca) rà toàn bộ phiếu còn hiệu lực của ca nhận.
  * Mỗi phiếu có vấn đề kèm link ✅ Xác nhận (#tn=) và ❌ Từ chối (#tc= → Không thực hiện + báo nhóm hãng);
@@ -2081,10 +2181,14 @@ function gopTA_(sh, o, d) {
   const kMoi = (() => { const t = SVC_LIST.map(([k, tt]) => [ms(o[tt + ' - từ']), ms(o[tt + ' - đến'])]).filter(x => x[0] !== null); return t.length ? [Math.min(...t.map(x => x[0])), Math.max(...t.map(x => x[1] || x[0]))] : null; })();
   let idx = -1;
   v.forEach((r, i) => {
-    if (idx >= 0 || !r[0] || ACTIVE.indexOf(r[C['Trạng thái']]) < 0 || +r[C['Cầu']] !== +d.cau) return;
+    if (idx >= 0 || !r[0] || ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) < 0 || +r[C['Cầu']] !== +d.cau) return;   // v28g: không gộp vào phiếu đã Hoàn thành
     const cpR = cbPhieu_(r).cb; if (cpR === cbMoi) return;
     if (!(r[C['Turnaround']] === ta || cpR === cap)) return;
-    const kc = khung(r);
+    // v28g: chỉ gộp với phiếu CÙNG NGÀY phục vụ (hoặc ±1 ngày khi lượt tàu qua nửa đêm) và CÒN HIỆU LỰC – tránh gộp nhầm phiếu cũ (VD CA261221-004 TK164 21/12)
+    const nr = parseD_(fmtD_(r[C['Ngày phục vụ']])); if (!(Math.abs(nr - ngay) <= 86400e3)) return;
+    const kc = khung(r), now = Date.now();
+    if (kc ? kc[1] < now - 2 * H : !(r[1] instanceof Date && now - r[1].getTime() <= 12 * H)) return;   // phiếu cũ đã quá giờ cấp → không gộp
+    if (fmtD_(nr) !== fmtD_(ngay) && !(kc && kMoi)) return;                                         // khác ngày: phải có giờ cấp cả 2 phiếu mới xét chồng giờ
     if (kc && kMoi && (kMoi[1] < kc[0] - H || kMoi[0] > kc[1] + H)) return;   // không cùng thời điểm
     idx = i;
   });
@@ -2123,6 +2227,7 @@ function gopTA_(sh, o, d) {
       mm.line();
     });
     sendNoiBo_(msg);
+    if (er[C['Trạng thái']] === 'Đã tiếp nhận') guiCA2_(msgCA2_(er, '🔗 BỔ SUNG DỊCH VỤ (GỘP TURNAROUND) PHIẾU', [[ghi.replace(/^GỘP TURNAROUND: /, ''), ['b']], er[C['NV được phân công']] ? ['👷 NV ' + er[C['NV được phân công']] + ' lưu ý cập nhật dịch vụ / giờ cấp', ['b']] : null], true));
   }
   notifyHang_('🔗 ' + cbTA_(er) + ' · vị trí ' + pad2_(d.cau) + ': yêu cầu của ' + d.hoTen + ' (' + cbMoi + ') đã được GỘP vào phiếu ' + id + ' (cùng tàu, cùng vị trí, cùng thời điểm)' +
     (them.length ? '. Thêm: ' + them.join(', ') : '') + (noi.length ? '. ' + noi.join('; ') : '') + '.', id);
@@ -2255,7 +2360,21 @@ function kiemTraLo_(now, epMoc) {
   props.setProperty('KT_CA_LAST', khoa);
   const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const hetCa = moc < 12 * 60 ? d0 + GIAO_CA[1] * 60e3 : d0 + (now.getHours() < 12 ? 0 : 86400e3) + GIAO_CA[0] * 60e3;   // ca ngày hết 19:30; ca đêm hết 07:30 (sau nửa đêm: cùng ngày)
-  const ca = mo.filter(r => { const g = khungGio_(r, ngayPhieu_(r)); return r[C['Trạng thái']] === 'Chờ tiếp nhận' || (g && g.den >= t && g.tu <= hetCa); });
+  // v28e: phiếu "Chờ tiếp nhận" đã QUÁ GIỜ cấp (khung giờ kết thúc trước lúc rà soát) KHÔNG đưa vào "tiếp nhận tất cả" – tách riêng để Trực Đội xử lý
+  const quaGioCho = [], ca = mo.filter(r => {
+    const g = khungGio_(r, ngayPhieu_(r));
+    if (r[C['Trạng thái']] === 'Chờ tiếp nhận') { if ((g && g.den < t) || (!g && t - r[1].getTime() > 12 * H)) { quaGioCho.push(r); return false; } return !g || g.tu <= hetCa; }
+    return g && g.den >= t && g.tu <= hetCa;
+  });
+  if (!ca.length && !henDs.length && !quaGioCho.length) return;
+  if (quaGioCho.length) {
+    const q = new ZMsg_();
+    q.add('⏰ ' + quaGioCho.length + ' PHIẾU CHỜ TIẾP NHẬN ĐÃ QUÁ GIỜ CẤP (ca trước để lại)', ['b', DO]);
+    quaGioCho.forEach(r => { const g = khungGio_(r, ngayPhieu_(r)); q.line().add('• ' + r[0] + ' ' + cbTA_(r) + ' (' + pad2_(r[C['Cầu']]) + ')' + (g ? ' – hết giờ cấp ' + hm(g.den) + ' ' + Utilities.formatDate(new Date(g.den), TZ, 'dd/MM') : ' – gửi lúc ' + hm(r[1]) + ' ' + fmtD_(r[1]).slice(0, 5) + ', không ghi giờ cấp')); });
+    q.line().add('Không tiếp nhận các phiếu này. Đối chiếu ERP: có cấp → Hoàn thành (ghi thực tế); không cấp → Không thực hiện (ghi lý do). Xử lý hàng loạt:', ['b']);
+    for (let k = 0; k < quaGioCho.length; k += 15) q.line().add('🧰 ').add(appUrl_() + '#xl=' + quaGioCho.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
+    sendNoiBo_(q);
+  }
   if (!ca.length && !henDs.length) return;
   const henTxt = henDs.length ? ' ⏳ ' + henDs.length + ' phiếu báo sớm đang hẹn báo (sớm nhất ' + hm(Math.min.apply(null, henDs.map(r => hd[r[0]].hen))) + ') – BOT tự chuyển khi đến giờ.' : '';
   const x = msgKiemTra_('RÀ SOÁT PHIẾU ĐẦU CA ' + (moc < 12 * 60 ? 'NGÀY' : 'ĐÊM') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM'),
@@ -2643,4 +2762,81 @@ function adminList_(d) {
     lichSu: String(r[C['Lịch sử']] || '')
   }));
   return { ok: true, items: items, tong: n, khop: loc.length, dem: dem, catBot: loc.length > AD_MAX };
+}
+
+/* ======================= 14. THÔNG BÁO CHUYỂN NHÓM CA2 → CA2A (v28c – 28/12/2026) ======================= */
+/** Chạy 1 lần: BOT chính gửi nhóm CA2, BOT CA2A gửi nhóm CA2A – thông báo phân luồng và cách thức vận hành */
+function guiThongBaoChuyenNhom() {
+  if (!CA2A_()) return console.log('Chưa khai báo ZALO_CHAT_ID_CA2A – chưa gửi thông báo.');
+  const [a, b] = msgThongBaoChuyenNhom_();
+  console.log('Nhóm CA2  (' + a.text.length + ' ký tự): ' + sendZalo_(a));
+  console.log('Nhóm CA2A (' + b.text.length + ' ký tự): ' + sendZalo_(b, CA2A_()));
+}
+function msgThongBaoChuyenNhom_() {
+  const B = ['b'], RB = ['b', DO];
+  const a = new ZMsg_();
+  a.add('📢 THÔNG BÁO: CHUYỂN TIN PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ T2 SANG NHÓM CA2A', RB);
+  a.line().add('Từ ngày 28/12/2026, để tin nhắn tại nhóm CA2 không bị trôi, không ảnh hưởng công tác điều hành khai thác hằng ngày, các bản tin tiếp nhận phiếu yêu cầu dịch vụ phụ trợ (GPU / PCA / PWS) tại T2 được chuyển sang ')
+   .add('nhóm CA2A – Nhóm tiếp nhận dịch vụ phụ trợ T2', B).add(' (gồm Trực Đội, cán bộ tổ, kíp trưởng T2).');
+  a.line().line().add('Nhóm CA2 từ nay chỉ nhận:', B);
+  a.line().add('1. ✅ PHÂN CÔNG CẤP DỊCH VỤ: vị trí, dịch vụ, thiết bị, giờ cấp, NV thực hiện.');
+  a.line().add('2. ❌ / ⛔ / 🔀 DỪNG CẤP: phiếu đã phân công bị hãng hủy, không thực hiện, ACDM đổi vị trí → NV dừng chuẩn bị.');
+  a.line().add('3. 🔗 BỔ SUNG PHIẾU: thêm dịch vụ khi gộp chuyến đến / đi cùng tàu (Turnaround).');
+  a.line().add('4. 📊 Tóm tắt phụ trợ lúc giao ca 07:30 / 19:30.');
+  a.line().line().add('NV được phân công:', B).add(' chuẩn bị, cấp đúng thiết bị, đúng giờ trong tin; cấp xong cập nhật ERP (hệ thống tự Hoàn thành phiếu theo ERP). Phiếu cần hủy hoặc có thay đổi tại hiện trường: báo Trực Đội, hoặc đề nghị hãng chủ động hủy phiếu.');
+  const b = new ZMsg_();
+  b.add('📢 NHÓM CA2A – TIẾP NHẬN DỊCH VỤ PHỤ TRỢ T2: CÁCH THỨC VẬN HÀNH', RB);
+  b.line().add('Thành viên: Trực Đội, cán bộ tổ, kíp trưởng T2. Mọi tin làm việc của phiếu yêu cầu phụ trợ gửi tại đây; nhóm CA2 chỉ nhận tin phân công và kết quả.');
+  b.line().line().add('1. PHIẾU MỚI: ', B).add('BOT gửi tin kèm link 👉. Trực Đội bấm link → chọn tên Trực Đội → chọn NV được phân công → TIẾP NHẬN. BOT tự gửi tin ✅ PHÂN CÔNG sang CA2 và báo nhóm hãng.');
+  b.line().add('2. NHẮC / KHẨN: ', B).add('chưa tiếp nhận sau 5 phút BOT nhắc 5 phút/lần; nhắc 4 lần hoặc còn ≤ 30 phút đến giờ mở cấp → 🚨 KHẨN (gửi thêm tin riêng Trực Đội), 15 phút/lần.');
+  b.line().add('3. PHIẾU GỬI SỚM ', B).add('(trước TOBT quá 120 phút): xếp hàng đợi, đến giờ BOT tự chuyển kèm link tiếp nhận.');
+  b.line().add('4. ACDM ĐỔI VỊ TRÍ: ', B).add('phiếu cũ tự hủy, phiếu mới tự tạo → Trực Đội tiếp nhận lại, phân công lại. Vị trí mới không có thiết bị → Không thực hiện.');
+  b.line().add('5. GỘP TURNAROUND: ', B).add('chuyến đến / đi cùng tàu, cùng vị trí, cùng thời điểm tự gộp 1 phiếu.');
+  b.line().add('6. HỦY / TỪ CHỐI / BÁO ẢO: ', B).add('chỉ Trực Đội hoặc người được ủy quyền (nhập PIN). Hãng hủy: BOT báo kèm người hủy, lý do; phiếu đã phân công thì báo CA2 dừng cấp.');
+  b.line().add('7. GIAO CA 07:30 / 19:30: ', B).add('bản tin đầy đủ + danh sách phiếu tồn kèm link 🧰 xử lý hàng loạt; ca sau rà soát, cập nhật trước khi nhận ca.');
+  b.line().add('8. HOÀN THÀNH: ', B).add('tự động theo ERP (giờ thực tế); phiếu chưa có ERP xử lý theo danh sách 📝.');
+  b.line().line().add('⚠️ Không chuyển tiếp link tiếp nhận / link nội bộ sang nhóm hãng hoặc người ngoài Đội.', RB);
+  return [a, b];
+}
+
+
+/* ======================= 15. TỰ ĐÓNG PHIẾU TỒN QUÁ HẠN (v28h – 29/12/2026) ======================= */
+/**
+ * Chạy lúc giao ca (sau đối khớp ERP): phiếu "Chờ tiếp nhận" đã QUÁ GIỜ CẤP ≥ TU_DONG_GIO giờ (không ghi giờ: gửi ≥ 12 giờ),
+ * không có bản ghi ERP → hệ thống chuyển "Không thực hiện", ghi lý do, báo CA2A + nhóm hãng 1 lần → BOT thôi nhắc phiếu cũ.
+ * Phiếu có ERP thì giữ nguyên để Trực Đội ghi Hoàn thành. Chạy tay: dongPhieuTonNgay().
+ */
+const TU_DONG_GIO = 6;
+function dongPhieuTonNgay() { tuDongDongPhieuTon_(new Date(), true); }
+function tuDongDongPhieuTon_(now, log) {
+  now = now || new Date();
+  const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return 0;
+  const from = Math.max(2, last - 800), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues();
+  const t = now.getTime(), H = 3600e3, hd = docHD_(), hm = x => Utilities.formatDate(new Date(x), TZ, 'HH:mm dd/MM');
+  const ds = [];
+  v.forEach((r, i) => {
+    if (!r[0] || r[C['Trạng thái']] !== 'Chờ tiếp nhận' || hd[r[0]] || !(r[1] instanceof Date)) return;
+    const erp = String(r[C['ERP đối khớp']] || '');
+    if (erp && !/không có|không thấy|chưa có/i.test(erp)) return;                                // có ERP → Trực Đội xử lý (Hoàn thành)
+    const g = khungGio_(r, ngayPhieu_(r));
+    const het = g ? g.den : r[1].getTime() + 12 * H;
+    if (t - het < (g ? TU_DONG_GIO * H : 0)) return;
+    ds.push({ r, row: from + i, het, g });
+  });
+  if (log) console.log('Phiếu tồn quá hạn sẽ tự đóng: ' + ds.length);
+  if (!ds.length) return 0;
+  const m = new ZMsg_();
+  m.add('🗂 TỰ ĐÓNG ' + ds.length + ' PHIẾU TỒN QUÁ HẠN (không ai tiếp nhận, không có ERP)', ['b', DO]);
+  ds.forEach(o => {
+    const r = o.r, ly = 'Hệ thống tự đóng: quá giờ cấp (' + (o.g ? 'hết ' + hm(o.het) : 'không ghi giờ, gửi ' + hm(r[1])) + '), không có Trực Đội tiếp nhận, không có bản ghi ERP';
+    sh.getRange(o.row, C['Trạng thái'] + 1).setValue('Không thực hiện');
+    sh.getRange(o.row, C['Lý do (hủy/sửa/không TH)'] + 1).setValue(ly);
+    log_(sh, o.row, 'TỰ ĐÓNG – Không thực hiện: ' + ly);
+    m.line().add('• ' + r[0] + ' ' + cbTA_(r) + ' (' + pad2_(r[C['Cầu']]) + ') · ' + fmtD_(ngayPhieu_(r)).slice(0, 5) + (o.g ? ' · hết giờ cấp ' + hm(o.het) : ''));
+    try { notifyHang_('⛔ ' + cbTA_(r) + ' · vị trí ' + pad2_(r[C['Cầu']]) + ': phiếu yêu cầu ' + r[0] + ' (' + fmtD_(ngayPhieu_(r)) + ') đã QUÁ GIỜ CẤP và không được tiếp nhận – hệ thống đóng phiếu (Không thực hiện). Nếu đã được cấp thực tế, đề nghị liên hệ Trực Đội Cầu hành khách để xác nhận.'); } catch (e) { console.error(e); }
+  });
+  m.line().add('Trạng thái → Không thực hiện. Nếu thực tế có cấp: Trực Đội mở phiếu (Quản trị / Tìm phiếu) báo Đội trưởng xử lý, ghi ERP đúng.', ['b']);
+  sendNoiBo_(m);
+  try { const ng = docNgung_(); ds.forEach(o => delete ng[o.r[0]]); PropertiesService.getScriptProperties().setProperty('NHAC_NGUNG', JSON.stringify(ng)); } catch (e) { }
+  return ds.length;
 }

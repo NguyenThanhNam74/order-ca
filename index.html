@@ -373,6 +373,9 @@ if (!ONLINE) $("demoNote").style.display="block";
 /* ---------- Khởi tạo form ---------- */
 $("cau").innerHTML = '<option value="">--</option>' + CAU_T2.map(c=>`<option value="${c}">Cầu ${String(c).padStart(2,"0")}</option>`).join("");
 $("ngay").value = today(); $("staffDate").value = today(); $("fNgay").value = today();
+/* v28h: chỉ chọn ngày bay hôm qua (chuyến sau 0h) → ngày mai; tự làm mới khi mở app qua ngày */
+function gioiHanNgay(){ const d=new Date(), f=x=>{ const y=new Date(d.getFullYear(),d.getMonth(),d.getDate()+x); return y.getFullYear()+"-"+String(y.getMonth()+1).padStart(2,"0")+"-"+String(y.getDate()).padStart(2,"0"); }; $("ngay").min=f(-1); $("ngay").max=f(1); if($("ngay").value<f(-1)||$("ngay").value>f(1)) $("ngay").value=f(0); }
+gioiHanNgay(); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) gioiHanNgay(); });
 $("svcBox").innerHTML = SVC.map(s=>`
   <div class="sv2" id="svc_${s.k}">
     <div class="sv2-head"><b>${s.ic} ${s.ten}</b>
