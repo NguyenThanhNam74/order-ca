@@ -902,6 +902,9 @@ function chatIds_(k) { return String(P_(k) || '').split(/[,;\s]+/).filter(String
  *  - Chưa khai báo / xóa ZALO_CHAT_ID_CA2A → chạy như cũ (CA2 + Trực Đội nhận tất cả).
  */
 const CA2A_ = () => String(P_('ZALO_CHAT_ID_CA2A') || '').trim();
+const CA6_ = () => String(P_('ZALO_CHAT_ID_CA6') || '').trim();
+/** v28j – tin PHIẾU TỒN / CHƯA HOÀN THÀNH (📝, ⛔ quá giờ chưa xác nhận, ⏰ chờ tiếp nhận quá giờ, 🗂 tự đóng) gửi nhóm CA6 để rà soát; chưa khai báo CA6 → như cũ (CA2A) */
+function guiRaSoat_(m) { if (CA6_()) { try { return sendZalo_(m, CA6_()); } catch (e) { console.error('CA6: ' + e); } } return sendNoiBo_(m); }   // v28i: nhóm CA6 nhận bản tin giao ca phụ trợ (07:30 / 19:30) – gửi bằng BOT CA6
 /** Mã nhóm CA2 – Điều hành khai thác. Thuộc tính cũ ZALO_CHAT_ID_CA4 (tên nhóm trước 28/12/2026) tự chuyển sang ZALO_CHAT_ID_CA2 một lần */
 function CA2_() {
   let v = P_('ZALO_CHAT_ID_CA2');
@@ -1018,7 +1021,7 @@ function msgOrder_(r, old, lyDo, nguoiKhac, pre) {
  */
 function sendZalo_(msg, chatIdOverride) {
   const chatId = chatIdOverride || CA2_();
-  const token = (chatId && chatId === CA2A_() && P_('ZALO_BOT_TOKEN_CA2A')) || P_('ZALO_BOT_TOKEN');   // v28a: nhóm CA2A có thể dùng BOT thứ 2 (BOT 1 tối đa 3 nhóm)
+  const token = (chatId && (chatId === CA2A_() || chatId === CA6_()) && P_('ZALO_BOT_TOKEN_CA2A')) || P_('ZALO_BOT_TOKEN');   // v28a/v28i: nhóm CA2A, CA6 dùng BOT thứ 2 (BOT CA6)   // v28a: nhóm CA2A có thể dùng BOT thứ 2 (BOT 1 tối đa 3 nhóm)
   if (!token || !chatId) { console.warn('Chưa cấu hình BOT Zalo'); return false; }
   const text = (typeof msg === 'string' ? msg : msg.text).slice(0, 2000);
   const styles = typeof msg === 'string' ? [] : msg.styles;
@@ -1223,7 +1226,7 @@ function banTinCuoiCa_() {
   }).filter(Boolean);
   if (CA2A_()) guiCA2_('📊 Phụ trợ T2 – ca ' + (now.getHours() < 12 ? 'đêm' : 'ngày') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM') + ': ' + ca.length + ' phiếu (⚡' + cnt('Điện - loại') + ' · 💧' + cnt('Nước - loại') + ' · 🌬' + cnt('Khí - loại') + ')' +
     ' · chờ tiếp nhận ' + cho.length + ' · đã tiếp nhận chưa hoàn thành ' + daTN.length + (quaGio.length ? ' (⚠️ ' + quaGio.length + ' quá giờ)' : '') + '\n👉 Chi tiết, danh sách tồn: nhóm CA2A.');
-  sendZalo_([
+  const banTin = [
     '📊 BẢN TIN PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ – CA ' + (now.getHours() < 12 ? 'ĐÊM' : 'NGÀY') + ' ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy'),
     '• Phiếu yêu cầu trong ca: ' + ca.length + ' phiếu – số lượt dịch vụ: ⚡' + cnt('Điện - loại') + ' · 💧' + cnt('Nước - loại') + ' · 🌬' + cnt('Khí - loại'),
     '• Theo hãng: ' + (Object.keys(byHang).map(h => h + ' ' + byHang[h]).join(', ') || '—'),
@@ -1236,7 +1239,9 @@ function banTinCuoiCa_() {
     hangHuy.length ? '• ❌ Hãng hủy trong ca: ' + hangHuy.length + ' phiếu (' + hangHuy.filter(x => x.daTN).length + ' phiếu đã tiếp nhận) → ' + hangHuy.slice(0, 10).map(x => x.id + '/' + x.cb + ' – ' + x.ly).join('; ') + (hangHuy.length > 10 ? ' (+' + (hangHuy.length - 10) + ')' : '') : '',
     erp,
     '👉 Ca sau rà soát, cập nhật trạng thái trước khi bàn giao.'
-  ].filter(String).join('\n'), CA2A_() || undefined);
+  ].filter(String).join('\n');
+  sendZalo_(banTin, CA2A_() || undefined);
+  if (CA6_()) { try { sendZalo_(banTin, CA6_()); } catch (e) { console.error('Bản tin CA6: ' + e); } }   // v28i
   try { xuLyPhieuCu_(true, true); } catch (er) { console.error('Rà phiếu khi giao ca: ' + er); }   // v23c: tự chạy khi giao ca
 }
 
@@ -2373,7 +2378,7 @@ function kiemTraLo_(now, epMoc) {
     quaGioCho.forEach(r => { const g = khungGio_(r, ngayPhieu_(r)); q.line().add('• ' + r[0] + ' ' + cbTA_(r) + ' (' + pad2_(r[C['Cầu']]) + ')' + (g ? ' – hết giờ cấp ' + hm(g.den) + ' ' + Utilities.formatDate(new Date(g.den), TZ, 'dd/MM') : ' – gửi lúc ' + hm(r[1]) + ' ' + fmtD_(r[1]).slice(0, 5) + ', không ghi giờ cấp')); });
     q.line().add('Không tiếp nhận các phiếu này. Đối chiếu ERP: có cấp → Hoàn thành (ghi thực tế); không cấp → Không thực hiện (ghi lý do). Xử lý hàng loạt:', ['b']);
     for (let k = 0; k < quaGioCho.length; k += 15) q.line().add('🧰 ').add(appUrl_() + '#xl=' + quaGioCho.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
-    sendNoiBo_(q);
+    guiRaSoat_(q);
   }
   if (!ca.length && !henDs.length) return;
   const henTxt = henDs.length ? ' ⏳ ' + henDs.length + ' phiếu báo sớm đang hẹn báo (sớm nhất ' + hm(Math.min.apply(null, henDs.map(r => hd[r[0]].hen))) + ') – BOT tự chuyển khi đến giờ.' : '';
@@ -2629,7 +2634,7 @@ function xuLyPhieuCu_(apDung, giaoCa) {
       x.line().add('Đã cấp: bấm 🏁 Hoàn thành, ghi giờ thực tế. Không cấp: HỦY PHIẾU (cần PIN).');
       msgs.push(x);
     }
-    msgs.forEach(x => sendNoiBo_(x));
+    msgs.forEach((x, i) => (i === 0 && B.length) ? sendNoiBo_(x) : guiRaSoat_(x));   // v28j: phiếu tồn → CA6 rà soát; phiếu đang đến giờ vẫn ở CA2A
     console.log('Đã áp dụng và gửi ' + msgs.length + ' tin vào nhóm Đội CA.');
   } finally { lock.releaseLock(); }
 }
@@ -2675,7 +2680,7 @@ function guiChuaHoanThanh_(now) {
   xl.line().add('Mở link → tích chọn → 🏁 Hoàn thành (phiếu đã cấp) hoặc ⛔ Không thực hiện (phiếu không cấp, nhập PIN 1 lần).');
   for (let k = 0; k < ds.length; k += 15) xl.line().add('👉 ' + (ds.length > 15 ? 'Nhóm ' + (k / 15 + 1) + ': ' : '')).add(appUrl_() + '#xl=' + ds.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
   msgs.push(xl);
-  msgs.forEach(x => sendNoiBo_(x));
+  msgs.forEach(x => guiRaSoat_(x));                                   // v28j: danh sách phiếu chưa hoàn thành → CA6
 }
 
 
@@ -2836,7 +2841,122 @@ function tuDongDongPhieuTon_(now, log) {
     try { notifyHang_('⛔ ' + cbTA_(r) + ' · vị trí ' + pad2_(r[C['Cầu']]) + ': phiếu yêu cầu ' + r[0] + ' (' + fmtD_(ngayPhieu_(r)) + ') đã QUÁ GIỜ CẤP và không được tiếp nhận – hệ thống đóng phiếu (Không thực hiện). Nếu đã được cấp thực tế, đề nghị liên hệ Trực Đội Cầu hành khách để xác nhận.'); } catch (e) { console.error(e); }
   });
   m.line().add('Trạng thái → Không thực hiện. Nếu thực tế có cấp: Trực Đội mở phiếu (Quản trị / Tìm phiếu) báo Đội trưởng xử lý, ghi ERP đúng.', ['b']);
-  sendNoiBo_(m);
+  guiRaSoat_(m);
   try { const ng = docNgung_(); ds.forEach(o => delete ng[o.r[0]]); PropertiesService.getScriptProperties().setProperty('NHAC_NGUNG', JSON.stringify(ng)); } catch (e) { }
   return ds.length;
+}
+
+
+/* v28i – nhóm CA6 nhận bản tin giao ca phụ trợ. Lấy mã nhóm: chạy layChatIdNhomCA2A (đọc tin của BOT CA6) → copy chat_id dòng tieuDe nhóm CA6 → Script Properties ZALO_CHAT_ID_CA6 → chạy guiThuCA6 */
+function guiThuCA6() {
+  if (!CA6_()) return console.log('Chưa khai báo ZALO_CHAT_ID_CA6');
+  console.log(sendZalo_('✅ BOT Phiếu yêu cầu dịch vụ phụ trợ: từ nay nhóm CA6 nhận BẢN TIN GIAO CA phụ trợ T2 lúc 07:30 và 19:30 hằng ngày.', CA6_()));
+}
+
+/* ======================= 16. BÁO CÁO RÀ SOÁT PHỤ TRỢ 09:00 HẰNG NGÀY → CA6 (v28k – 29/12/2026) ======================= */
+/**
+ * 09:00 mỗi ngày: đối khớp ERP → lập file Excel rà soát (Tổng hợp · Cần xử lý · Lệch ERP · Tất cả phiếu 30 ngày · ERP T2 14 ngày)
+ * → lưu thư mục Drive "RA_SOAT_PHU_TRO" → gửi nhóm CA6 MỘT tin tóm tắt kèm link (không gửi danh sách dài).
+ * File KHÔNG chứa link nội bộ tiếp nhận (người có link chỉ xem); mở phiếu xử lý qua app (Tìm phiếu / Quản trị).
+ * Quyền xem link: thuộc tính RS_CHIA_SE = ANYONE (mặc định, ai có link xem được – như file kiểm tra ERP) | DOMAIN | KHONG.
+ * Cài lịch 1 lần: chạy caiLichRaSoat9h(). Thử ngay: guiBaoCaoRaSoatNgay().
+ */
+function caiLichRaSoat9h() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'baoCaoRaSoatPhuTro') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('baoCaoRaSoatPhuTro').timeBased().atHour(9).nearMinute(0).everyDays(1).inTimezone(TZ).create();
+  console.log('Đã cài: báo cáo rà soát phụ trợ gửi CA6 lúc 09:00 hằng ngày (Google chạy trong khoảng 09:00–09:15).');
+}
+function guiBaoCaoRaSoatNgay() { return baoCaoRaSoatPhuTro(); }
+function baoCaoRaSoatPhuTro() {
+  try { doiKhopERP(); } catch (e) { console.error('Đối khớp ERP: ' + e); }
+  const now = new Date(), H = 3600e3, hmd = d => d ? Utilities.formatDate(new Date(d), TZ, 'dd/MM/yyyy HH:mm') : '';
+  const sh = getSheet_(), n = sh.getLastRow() - 1; if (n < 1) return;
+  const v = sh.getRange(2, 1, n, HEADERS.length).getValues().filter(r => r[0]);
+  const g = (r, h) => r[C[h]], dvs = r => SVC_LIST.filter(([k, t]) => r[C[t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C[t + ' - loại']] +
+    (k === 'nuoc' ? (r[C['Nước - lượng']] ? ' · ' + r[C['Nước - lượng']] + (r[C['Nước - ĐV lượng']] === '%' ? '%' : ' ' + r[C['Nước - ĐV lượng']]) : '')
+                  : (r[C[t + ' - thiết bị']] ? ' (' + r[C[t + ' - thiết bị']] + ')' : '') + (r[C[t + ' - từ']] ? ' ' + String(r[C[t + ' - từ']]).slice(-5) + '–' + String(r[C[t + ' - đến']]).slice(-5) : ''))).join(' · ');
+  const tts = r => SVC_LIST.filter(([k, t]) => r[C['TT ' + t + ' - loại']]).map(([k, t, ma]) => ma + ' ' + r[C['TT ' + t + ' - loại']] +
+    (k === 'nuoc' ? ' ' + (r[C['TT Nước - lượng']] || '') + (r[C['TT Nước - ĐV']] || '') : ' ' + String(r[C['TT ' + t + ' - từ']] || '').slice(-5) + '–' + String(r[C['TT ' + t + ' - đến']] || '').slice(-5))).join(' · ');
+  const het = r => { const k = khungGio_(r, ngayPhieu_(r)); return k ? k.den : null; };
+  const loaiLech = e => { const k = []; [['Khác loại', 'Khác loại'], ['Vượt phiếu', 'Vượt phiếu'], ['ERP có', 'Phiếu đóng – ERP có cấp'], ['Không sử dụng', 'ERP không có bản ghi'], ['Không có phiếu', 'ERP có – không có phiếu']]
+    .forEach(([a, b]) => { if (String(e).indexOf(a) >= 0 && k.indexOf(b) < 0) k.push(b); }); return k.join(', '); };
+  const tu30 = now.getTime() - 30 * 86400e3, gui = r => r[1] instanceof Date ? r[1].getTime() : 0;
+  const tat = v.filter(r => gui(r) >= tu30).sort((a, b) => gui(b) - gui(a));
+  const can = v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(g(r, 'Trạng thái')) >= 0).map(r => ({ r, h: het(r) || gui(r) })).sort((a, b) => a.h - b.h);
+  const lech = tat.filter(r => loaiLech(g(r, 'ERP đối khớp')));
+  const dem = {}; tat.forEach(r => { const s = g(r, 'Trạng thái'); dem[s] = (dem[s] || 0) + 1; });
+  const qua24 = can.filter(o => now - o.h >= 24 * H).length, qua2 = can.filter(o => now - o.h >= 2 * H && now - o.h < 24 * H).length;
+  const theoNV = {}; can.forEach(o => { const k = g(o.r, 'NV được phân công') || '(chưa phân công)'; theoNV[k] = (theoNV[k] || 0) + 1; });
+  const lechKL = lech.filter(r => /Khác loại|Vượt phiếu/.test(loaiLech(g(r, 'ERP đối khớp')))).length;
+
+  const ten = 'Ra_soat_phu_tro_T2_' + Utilities.formatDate(now, TZ, 'dd.MM.yyyy_HHmm');
+  const ss = SpreadsheetApp.create(ten), BLUE = '#1F3864';
+  const bang = (s, top, hd, rows, rong) => {
+    s.getRange(top, 1, 1, hd.length).setValues([hd]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(BLUE).setWrap(true);
+    if (rows.length) s.getRange(top + 1, 1, rows.length, hd.length).setValues(rows).setVerticalAlignment('top');
+    (rong || []).forEach((w, i) => s.setColumnWidth(i + 1, w)); s.setFrozenRows(top);
+    if (rows.length) s.getRange(top, 1, rows.length + 1, hd.length).createFilter();
+  };
+  // Tổng hợp
+  const s0 = ss.getSheets()[0].setName('Tổng hợp');
+  s0.getRange(1, 1).setValue('RÀ SOÁT PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ – CẦU HÀNH KHÁCH T2').setFontWeight('bold').setFontSize(14).setFontColor(BLUE);
+  s0.getRange(2, 1).setValue('Lập tự động lúc ' + hmd(now) + ' (BOT phụ trợ). Phiếu 30 ngày gần nhất; ERP T2 14 ngày. Mở phiếu xử lý: app phutro-nia.pages.dev → Tìm phiếu / Quản trị.').setFontStyle('italic');
+  const tom = [['Phiếu tồn (Chờ + Đã tiếp nhận)', can.length], ['…quá giờ cấp ≥ 24 giờ', qua24], ['…quá giờ cấp 2–24 giờ', qua2],
+    ['Phiếu lệch ERP (30 ngày)', lech.length], ['…khác loại / vượt phiếu (cần hãng xác nhận)', lechKL]];
+  bang(s0, 4, ['Chỉ tiêu', 'Số phiếu'], tom, [330, 90]);
+  const sts = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành', 'Không thực hiện', 'Hủy', 'Báo ảo'];
+  s0.getRange(11, 1).setValue('Trạng thái phiếu 30 ngày').setFontWeight('bold');
+  s0.getRange(12, 1, 1, 2).setValues([['Trạng thái', 'Số phiếu']]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(BLUE);
+  s0.getRange(13, 1, sts.length, 2).setValues(sts.map(x => [x, dem[x] || 0]));
+  const nvs = Object.keys(theoNV).sort((a, b) => theoNV[b] - theoNV[a]);
+  s0.getRange(13 + sts.length + 1, 1).setValue('Phiếu tồn theo NV phân công').setFontWeight('bold');
+  s0.getRange(14 + sts.length + 1, 1, 1, 2).setValues([['NV phân công', 'Phiếu tồn']]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(BLUE);
+  if (nvs.length) s0.getRange(15 + sts.length + 1, 1, nvs.length, 2).setValues(nvs.map(k => [k, theoNV[k]]));
+  // Cần xử lý
+  const s1 = ss.insertSheet('Cần xử lý');
+  bang(s1, 1, ['Mã phiếu', 'Trạng thái', 'NV phân công', 'Ngày PV', 'Vị trí', 'Hãng', 'Chuyến', 'Dịch vụ yêu cầu', 'Hết giờ cấp', 'Quá giờ (giờ)', 'Người yêu cầu', 'ERP đối khớp', 'Đề xuất xử lý'],
+    can.map(o => { const r = o.r, q = Math.max(0, Math.round((now - o.h) / H * 10) / 10), e = String(g(r, 'ERP đối khớp') || '');
+      return [r[0], g(r, 'Trạng thái'), g(r, 'NV được phân công') || '(chưa phân công)', fmtD_(ngayPhieu_(r)), pad2_(g(r, 'Cầu')), g(r, 'Hãng'), cbTA_(r), dvs(r), hmd(o.h), q, g(r, 'Họ tên người yêu cầu'), e,
+        g(r, 'Trạng thái') === 'Chờ tiếp nhận' ? 'Đối chiếu ERP: có cấp → Hoàn thành; không → Không thực hiện' : (!e || /Không sử dụng/.test(e) ? 'ERP chưa có bản ghi → NV nhập ERP hoặc Trực Đội ghi Hoàn thành / Không thực hiện' : 'Kiểm tra ERP, ghi Hoàn thành')]; }),
+    [110, 100, 150, 85, 55, 50, 110, 300, 120, 80, 150, 300, 300]);
+  can.forEach((o, i) => { const q = (now - o.h) / H; if (q >= 24) s1.getRange(i + 2, 10).setBackground('#F8CBAD').setFontColor('#C00000').setFontWeight('bold'); else if (q >= 2) s1.getRange(i + 2, 10).setBackground('#FFE699'); });
+  // Lệch ERP
+  bang(ss.insertSheet('Lệch ERP'), 1, ['Mã phiếu', 'Ngày PV', 'Vị trí', 'Hãng', 'Chuyến', 'Trạng thái', 'Loại lệch', 'Dịch vụ yêu cầu', 'Thực tế cấp', 'ERP đối khớp (chi tiết)', 'NV phân công'],
+    lech.map(r => [r[0], fmtD_(ngayPhieu_(r)), pad2_(g(r, 'Cầu')), g(r, 'Hãng'), cbTA_(r), g(r, 'Trạng thái'), loaiLech(g(r, 'ERP đối khớp')), dvs(r), tts(r), g(r, 'ERP đối khớp'), g(r, 'NV được phân công')]),
+    [110, 85, 55, 50, 110, 110, 200, 300, 220, 480, 150]);
+  // Tất cả phiếu 30 ngày
+  bang(ss.insertSheet('Tất cả phiếu 30 ngày'), 1, ['Mã phiếu', 'Gửi lúc', 'Ngày PV', 'Vị trí', 'Hãng', 'CB đến', 'CB đi', 'Dịch vụ yêu cầu', 'Người yêu cầu', 'Vai trò', 'Trạng thái', 'NV tiếp nhận', 'NV phân công', 'Thực tế cấp', 'ERP đối khớp', 'Lý do hủy/sửa/không TH', 'Ghi chú'],
+    tat.map(r => [r[0], hmd(r[1]), fmtD_(ngayPhieu_(r)), pad2_(g(r, 'Cầu')), g(r, 'Hãng'), g(r, 'CB đến'), g(r, 'CB đi'), dvs(r), g(r, 'Họ tên người yêu cầu'), g(r, 'Vai trò'), g(r, 'Trạng thái'), g(r, 'NV tiếp nhận'), g(r, 'NV được phân công'), tts(r), g(r, 'ERP đối khớp'), g(r, 'Lý do (hủy/sửa/không TH)'), g(r, 'Ghi chú')]),
+    [110, 120, 85, 55, 50, 70, 70, 300, 150, 120, 110, 140, 140, 220, 380, 220, 200]);
+  // ERP T2 14 ngày
+  try {
+    const esh = SpreadsheetApp.openById(P_('ERP_SHEET_ID') || P_('FLIGHT_SHEET_ID')).getSheetByName(P_('ERP_TAB') || 'ERP_PHU_TRO');
+    if (esh && esh.getLastRow() > 1) {
+      const ev = esh.getRange(1, 1, esh.getLastRow(), 14).getValues(), tu14 = now.getTime() - 14 * 86400e3;
+      const rows = ev.slice(1).filter(x => { const d = x[0] instanceof Date ? x[0] : parseD_(String(x[0]).trim()); return d instanceof Date && d.getTime() >= tu14 && String(x[3]) === 'T2'; })
+        .map(x => x.map(c => c instanceof Date ? Utilities.formatDate(c, TZ, 'dd/MM/yyyy') : c));
+      bang(ss.insertSheet('ERP T2 14 ngày'), 1, ev[0].map(String), rows.reverse(), []);
+    }
+  } catch (e) { console.error('ERP 14 ngày: ' + e); }
+  SpreadsheetApp.flush();
+  // Xuất Excel, lưu Drive, mở quyền xem
+  const blob = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob().setName(ten + '.xlsx');
+  const it = DriveApp.getFoldersByName('RA_SOAT_PHU_TRO'), thu = it.hasNext() ? it.next() : DriveApp.createFolder('RA_SOAT_PHU_TRO');
+  const file = thu.createFile(blob); DriveApp.getFileById(ss.getId()).setTrashed(true);
+  const che = String(P_('RS_CHIA_SE') || 'ANYONE').toUpperCase();
+  try { if (che === 'ANYONE') file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); else if (che === 'DOMAIN') file.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { console.error('Mở quyền xem: ' + e); }
+  try { const cu = thu.getFiles(), moc = now.getTime() - 30 * 86400e3; while (cu.hasNext()) { const f = cu.next(); if (f.getDateCreated().getTime() < moc) f.setTrashed(true); } } catch (e) { }
+  // MỘT tin tóm tắt + link
+  const top = nvs.slice(0, 5).map(k => k + ' ' + theoNV[k]).join(', ');
+  const m = new ZMsg_();
+  m.add('📊 BÁO CÁO RÀ SOÁT PHỤ TRỢ T2 – ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy'), ['b', DO]);
+  m.line().add('• Phiếu tồn chưa hoàn thành: ' + can.length + (can.length ? ' (quá giờ ≥ 24h: ' + qua24 + ', 2–24h: ' + qua2 + ')' : ''), ['b']);
+  if (top) m.line().add('• Nhiều phiếu tồn nhất: ' + top);
+  m.line().add('• Lệch ERP 30 ngày: ' + lech.length + ' phiếu (khác loại / vượt phiếu: ' + lechKL + ')');
+  m.line().add('• 30 ngày: ' + tat.length + ' phiếu – Hoàn thành ' + (dem['Hoàn thành'] || 0) + ', Hủy ' + (dem['Hủy'] || 0) + ', Không TH ' + (dem['Không thực hiện'] || 0));
+  m.line().add('👉 Anh em đối khớp, xử lý theo file: ', ['b']).add(file.getUrl());
+  m.line().add('(Trang "Cần xử lý": nhập ERP còn thiếu, Trực Đội ghi Hoàn thành / Không thực hiện trên app.)');
+  sendZalo_(m, CA6_() || CA2A_() || undefined);
+  console.log('Đã gửi báo cáo rà soát: ' + file.getUrl());
+  return file.getUrl();
 }
