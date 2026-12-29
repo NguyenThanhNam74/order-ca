@@ -122,7 +122,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 .tbdown b{color:#b71c1c}.svdown{display:none;margin-top:8px;background:#fdecea;color:#b71c1c;border-radius:8px;padding:8px;font-size:13px;font-weight:600}
 .svwarn{display:none;margin-top:8px;background:#fff4e0;color:#9a5300;border-radius:8px;padding:8px;font-size:13px;font-weight:600}.sv2.warned .svwarn{display:block}
 .sv2.locked .chips button:not(.none),.chips button.na{opacity:.3;pointer-events:none;text-decoration:line-through}.sv2.locked{background:#fafafa}.sv2.locked .svdown{display:block}
-.badge.s4{background:#fde0e0;color:#b71c1c}.oc.s4{border-left-color:#b71c1c}
+.badge.s4{background:#fde0e0;color:#b71c1c}.oc.s4{border-left-color:#b71c1c}.badge.s5{background:#fff8e1;color:#8d6e00}.oc.s5{border-left-color:#f9a825}
 .oc-note{padding:8px 14px;font-size:13px;border-top:1px dashed var(--line);color:#5a4500;background:#fffaf0}
 .oc-note.red{color:#b71c1c;background:#fff5f5;font-weight:600}
 .editbar{display:none;background:#e8f0fe;border:1px solid #9fbbe0;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}
@@ -365,7 +365,7 @@ const QKEY="orderQueue_v2", PKEY="orderProfile_v2", MKEY="myOrders_v2", DKEY="de
 let cardDataUrl="", ocrRaw="", nguon="Tự đọc", stream=null;
 const NHAP_TAY="Nhập tay (không ảnh)";
 const isManual=()=>nguon===NHAP_TAY&&!cardDataUrl;
-const ST = {"Chờ tiếp nhận":0,"Đã tiếp nhận":1,"Hoàn thành":2,"Hủy":3,"Không thực hiện":3,"Báo ảo":4};
+const ST = {"Chờ tiếp nhận":0,"Đã tiếp nhận":1,"Hoàn thành":2,"Hủy":3,"Không thực hiện":3,"Báo ảo":4,"Cần rà soát":5};
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const ls = (k,v) => v===undefined ? JSON.parse(localStorage.getItem(k)||"null") : localStorage.setItem(k,JSON.stringify(v));
 if (!ONLINE) $("demoNote").style.display="block";
@@ -649,7 +649,7 @@ function renderCard(o, mode){
   const open=o.trangThai==="Chờ tiếp nhận"||o.trangThai==="Đã tiếp nhận";
   if(mode==="found" && open) acts=`<button class="btn btn-sm btn-ghost" onclick="startEditFound('${o.id}')">✏️ Sửa</button><button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelFound('${o.id}','${o.trangThai}')">🗑 Hủy</button>`;
   if(mode==="mine" && open) acts=`<button class="btn btn-sm btn-ghost" onclick="startEdit('${o.clientId}')">✏️ Sửa</button><button class="btn btn-sm btn-ghost" style="color:#c62828" onclick="cancelOrder('${o.clientId}','${o.trangThai}')">🗑 Hủy</button>`;
-  if(mode==="staff" && open){
+  if(mode==="staff" && (open||o.trangThai==="Cần rà soát")){   /* v28m: phiếu cần rà soát – chỉ Hoàn thành / Hủy phiếu, không thông báo */
     acts=(s===0?`<button class="btn btn-sm btn-main" onclick="tiepNhan('${o.id}')">✅ Tiếp nhận yêu cầu</button>`:"")+
       `<button class="btn btn-sm btn-main" style="background:#2e7d32" onclick="doneOrder('${o.id}')">🏁 Hoàn thành</button>`+
       `<button class="btn btn-sm" style="background:#c62828;color:#fff;border-color:#c62828;font-weight:800" title="Hủy phiếu do: Không thực hiện / Báo ảo" onclick="closeOrder('${o.id}')">HỦY PHIẾU</button>`; }
@@ -998,7 +998,7 @@ const EN={
 "Chưa có phiếu nào từ máy này.":"No requests from this phone yet.","Chưa có phiếu.":"No requests yet.","⏳ Đang tải...":"⏳ Loading...","Không tải được – kiểm tra kết nối.":"Could not load – check your connection.",
 "⏳ Đang tìm...":"⏳ Searching...","Không tìm được – kiểm tra kết nối.":"Search failed – check your connection.","DEMO – cần kết nối máy chủ.":"DEMO – server connection required.",
 "ĐẾN":"ARR","ĐI":"DEP","Điện":"Power","Nước":"Water","Khí":"PCA","✏️ Sửa":"✏️ Edit","🗑 Hủy":"🗑 Cancel",
-"Chờ tiếp nhận":"Pending","Đã tiếp nhận":"Accepted","Hoàn thành":"Completed","Hủy":"Cancelled","Không thực hiện":"Not performed","Báo ảo":"False request",
+"Chờ tiếp nhận":"Pending","Đã tiếp nhận":"Accepted","Hoàn thành":"Completed","Hủy":"Cancelled","Không thực hiện":"Not performed","Báo ảo":"False request","Cần rà soát":"Under review",
 "✔ Thực tế khớp phiếu":"✔ Actual service matches the request",
 "Đã gửi phiếu yêu cầu – Chờ tiếp nhận":"Request sent – Pending acceptance",
 "BOT đã báo nhóm Nhân viên cầu hành khách. Theo dõi trạng thái tại mục “Phiếu của tôi”.":"The boarding bridge team has been notified. Track the status under “My requests”.",
@@ -1150,7 +1150,7 @@ if(!LANG || !tuLinkTiepNhan){
       <input id="aQ" placeholder="🔎 Số hiệu CB (VD: TK252, VN384), mã phiếu, hãng, số ĐK tàu, tên / số thẻ, NV…" onkeydown="if(event.key==='Enter')admTim()">
       <label>Lọc theo</label><select id="aTheo"><option value="gui">Thời gian yêu cầu</option><option value="ngay">Ngày phục vụ</option></select>
       <label>Từ</label><input type="date" id="aTu"><label>đến</label><input type="date" id="aDen">
-      <select id="aTT"><option value="">Mọi trạng thái</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Không thực hiện</option><option>Hủy</option><option>Báo ảo</option><option>Đã sửa</option></select>
+      <select id="aTT"><option value="">Mọi trạng thái</option><option>Chờ tiếp nhận</option><option>Đã tiếp nhận</option><option>Hoàn thành</option><option>Không thực hiện</option><option>Hủy</option><option>Báo ảo</option><option>Cần rà soát</option></select>
       <button type="button" class="go" onclick="admTim()">Tìm</button>
       <button type="button" class="x" onclick="admNhanh(0)">Hôm nay</button><button type="button" class="x" onclick="admNhanh(6)">7 ngày</button><button type="button" class="x" onclick="admNhanh(29)">30 ngày</button><button type="button" class="x" onclick="admNhanh(-1)">Tất cả</button>
       <button type="button" class="x" onclick="admCsv()">⬇️ Xuất Excel (CSV)</button>
@@ -1162,7 +1162,7 @@ if(!LANG || !tuLinkTiepNhan){
 <script>
 const ADM_SS="ca_admin_tok";
 const admE=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ADM_ST={"Chờ tiếp nhận":["#fff3e0","#e65100"],"Đã tiếp nhận":["#e3f2fd","#1565c0"],"Hoàn thành":["#e8f5e9","#2e7d32"],"Hủy":["#fdecea","#c62828"],"Không thực hiện":["#fdecea","#ad1457"],"Báo ảo":["#f3e5f5","#6a1b9a"],"Đã sửa":["#eceff1","#455a64"]};
+const ADM_ST={"Cần rà soát":["#fff8e1","#8d6e00"],"Chờ tiếp nhận":["#fff3e0","#e65100"],"Đã tiếp nhận":["#e3f2fd","#1565c0"],"Hoàn thành":["#e8f5e9","#2e7d32"],"Hủy":["#fdecea","#c62828"],"Không thực hiện":["#fdecea","#ad1457"],"Báo ảo":["#f3e5f5","#6a1b9a"],"Đã sửa":["#eceff1","#455a64"]};
 const ADM_COL=[["id","Mã phiếu"],["gui","Thời gian yêu cầu"],["ngay","Ngày PV"],["cau","Vị trí"],["hang","Hãng"],["cbDen","CB đến"],["cbDi","CB đi"],["dv","Dịch vụ yêu cầu"],["hoTen","Người yêu cầu"],["trangThai","Trạng thái"],["nv","Tiếp nhận"],["pc","NV phân công"],["ttDv","Thực tế cấp"],["erp","ERP đối khớp"],["lyDo","Lý do hủy / sửa / không TH"]];
 let admData=[], admSort={k:"",d:1}, admOpen="";
 const admTok=()=>{ try{ return sessionStorage.getItem(ADM_SS)||""; }catch(e){ return ""; } };

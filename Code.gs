@@ -53,12 +53,12 @@ const HEADERS = [
 const SHEET_NV = 'DS_NV_CA2';
 const SHEET_BAN = 'DS_HAN_CHE', SHEET_ERP = 'DOI_KHOP_ERP';
 const BAN_HEADERS = ['Số thẻ', 'Họ tên', 'Lý do', 'Từ ngày', 'Đến ngày (trống = vô thời hạn)', 'Người thêm'];
-const ACTIVE = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành'];
+const ACTIVE = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành', 'Cần rà soát'];   // v28m: 'Cần rà soát' = phiếu tồn quá 24 giờ, chỉ còn kiểm soát
 const SVC_LIST = [['dien', 'Điện', 'GPU'], ['nuoc', 'Nước', 'PWS'], ['khi', 'Khí', 'PCA']];
 const SHEET_FL = 'LICH_BAY_ACDM';
 const FL_HEADERS = ['Ngày bay (dd/MM/yyyy)', 'Loại (Đi/Đến)', 'Số hiệu CB', 'Route', 'Giờ (STD/STA)', 'Vị trí đỗ', 'Số ĐK tàu bay', 'Loại tàu bay', 'Mã hãng'];
 const C = {}; HEADERS.forEach((h, i) => C[h] = i);          // tên cột → chỉ số
-const TRANG_THAI = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành', 'Hủy', 'Không thực hiện', 'Báo ảo'];
+const TRANG_THAI = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành', 'Hủy', 'Không thực hiện', 'Báo ảo', 'Cần rà soát'];
 const CAU_T2 = [2, 3, 4, 5, 6, 7, 8, 12, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 33];   // 27 vị trí, không có 29
 const LOAI = { dien: ['90KVA', '180KVA', '360KVA'], nuoc: ['Under 200 seats', 'Above 200 seats'], khi: ['45T', '90T', '180T'] };
 const DV_NUOC = ['%', 'lít', 'gallon'];
@@ -725,6 +725,7 @@ function cancel_(clientId, lyDo, nguoiHuy) {
   const nh = nguoiHuy || { ten: f.row[C['Họ tên người yêu cầu']] + ' (' + f.row[C['Số thẻ']] + ') – người yêu cầu', lyDo: lyDo || '' };   // v25a
   m.line().add('🙋 HÃNG HỦY · người hủy: ' + nh.ten, ['b']).line().add('📝 Lý do: ' + (nh.lyDo || '(không ghi)'));
   if (st === 'Đã tiếp nhận') m.line().add('⚠️ Phiếu đã được TIẾP NHẬN' + (f.row[C['NV được phân công']] ? ' – NV ' + f.row[C['NV được phân công']] : '') + ' dừng chuẩn bị, không cấp dịch vụ', ['b']);
+  if (st === 'Cần rà soát' || quaHan24_(f.row)) { log_(sh, f.r, '(Phiếu cần rà soát – hủy không gửi thông báo)'); return { ok: true, imLang: true }; }   // v28m
   sendNoiBo_(m);
   if (st === 'Đã tiếp nhận') guiCA2_(msgCA2_(f.row, '❌ HÃNG HỦY – DỪNG CẤP PHIẾU', [['Người hủy: ' + nh.ten], ['Lý do: ' + (nh.lyDo || '(không ghi)'), ['b']],
     f.row[C['NV được phân công']] ? ['👷 NV ' + f.row[C['NV được phân công']] + ' dừng chuẩn bị, không cấp dịch vụ', ['b']] : null], false));
@@ -749,6 +750,8 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong) {
     if (['Hủy', 'Báo ảo', 'Không thực hiện'].indexOf(cur) >= 0) return { ok: false, error: 'Phiếu đã đóng ("' + cur + '")' };
     if (cur === 'Hoàn thành' && status !== 'Hoàn thành') return { ok: false, error: 'Phiếu đã hoàn thành' };
     if (status === 'Đã tiếp nhận' && cur === 'Đã tiếp nhận') return { ok: false, error: 'Phiếu ' + id + ' đã được tiếp nhận bởi ' + (r[C['NV tiếp nhận']] || 'NV khác') };
+    const imLang = cur === 'Cần rà soát' || quaHan24_(r);                     // v28m: phiếu quá 24 giờ – chỉ kiểm soát, KHÔNG thông báo
+    if (imLang && status === 'Đã tiếp nhận') return { ok: false, error: 'Phiếu ' + id + ' đã quá 24 giờ sau giờ cấp (Phiếu cần rà soát) – không tiếp nhận; đối chiếu ERP rồi ghi Hoàn thành hoặc Không thực hiện.' };
     if (['Không thực hiện', 'Báo ảo', 'Hủy'].indexOf(status) >= 0 && !String(lyDo || '').trim()) return { ok: false, error: 'Cần ghi lý do' };
     phanCong = String(phanCong || '').trim();
     if (status === 'Đã tiếp nhận' || cur === 'Chờ tiếp nhận') sh.getRange(f.r, C['Trạng thái'] + 1, 1, 3).setValues([[status, nv || '', new Date()]]);
@@ -804,11 +807,12 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong) {
           const cb2 = '⚠️ CẢNH BÁO BÁO ẢO: thẻ ' + r[C['Số thẻ']] + ' - ' + r[C['Họ tên người yêu cầu']] + (r[C['Đơn vị (trên thẻ)']] ? ' (' + r[C['Đơn vị (trên thẻ)']] + ')' : '') +
             ' đã báo ảo ' + n + ' lần trong 30 ngày: ' + ds.join(', ') + '. Đề nghị hãng / đơn vị kiểm tra, nhắc nhở người yêu cầu.';
           m.line().add(cb2, RB);
-          notifyHang_({ text: cb2, styles: [{ start: 0, len: cb2.length, st: ['b', DO] }] });
+          if (!imLang) notifyHang_({ text: cb2, styles: [{ start: 0, len: cb2.length, st: ['b', DO] }] });
         }
       }
       hang = (status === 'Báo ảo' ? '🚫 ' : '⛔ ') + cb + ' · vị trí ' + vt + ': phiếu yêu cầu ' + id + ' ' + status.toUpperCase() + ' – ' + lyDo;
     }
+    if (imLang) { log_(sh, f.r, '(Phiếu cần rà soát – cập nhật không gửi thông báo)'); return { ok: true, imLang: true }; }
     if (status === 'Đã tiếp nhận') {
       m.line().add('❌ Link HỦY phiếu (Trực Đội / người yêu cầu hủy ngay; người khác khai báo thẻ + lý do): ' + huyLink_(id));
       sendZalo_(m, CA2A_() || undefined);                                // Trực Đội vừa thao tác → chỉ báo nhóm tiếp nhận (CA2A, hoặc CA2 khi chưa tách)
@@ -922,12 +926,19 @@ function sendNoiBo_(m) {
   return ok;
 }
 /** Tin KẾT QUẢ cho nhóm CA2 – chỉ gửi khi đã tách nhóm CA2A (chưa tách thì tin đã có ở CA2 qua sendNoiBo_) */
-function guiCA2_(m) { if (!CA2A_()) return false; try { return sendZalo_(m); } catch (e) { console.error(e); return false; } }
+function guiCA2_(m) { if (!m || !CA2A_()) return false; try { return sendZalo_(m); } catch (e) { console.error(e); return false; } }
 /** Tin riêng Trực Đội khi đã tách CA2A (chỉ dùng cho 🚨 KHẨN) */
 function guiTrucDoiRieng_(m) { if (!CA2A_()) return; chatIds_('ZALO_CHAT_ID_TRUC_DOI').forEach(id => { try { sendZalo_(m, id); } catch (e) { console.error(e); } }); }
 /** Tin gọn gửi CA2: dịch vụ, giờ, vị trí, NV thực hiện; kèm link báo cấp xong (nội bộ) */
+/** v28l: phiếu còn trong thời gian phục vụ (giờ đóng cấp chưa quá 30 phút; không ghi giờ: gửi chưa quá 12 giờ) – chỉ khi đó mới báo nhóm CA2 */
+function conHieuLuc_(r) {
+  const g = khungGio_(r, ngayPhieu_(r)), now = Date.now();
+  if (g) return g.den >= now - 30 * 60e3;
+  return r[1] instanceof Date ? now - r[1].getTime() <= 12 * 3600e3 : true;
+}
 function msgCA2_(r, tieuDe, dong, luuY) {
   // v28d – mẫu anh Thanh Nam chốt 28/12/2026: tiêu đề + SỐ phiếu / * VỊ TRÍ · CB · ngày / • dịch vụ / Trực Đội, NV / Lưu ý
+  if (!conHieuLuc_(r)) { console.log('Bỏ tin CA2 (phiếu đã quá giờ cấp): ' + r[0] + ' – ' + tieuDe); return null; }   // v28l: xử lý phiếu cũ không báo CA2
   const m = new ZMsg_(), B = ['b'], RB = ['b', DO];
   m.add(tieuDe + ' SỐ ' + r[0], RB);
   m.line().add('* VỊ TRÍ ' + pad2_(r[C['Cầu']]) + ' · ' + cbTA_(r) + ' · ' + fmtD_(r[C['Ngày phục vụ']]).slice(0, 5), B);
@@ -1177,7 +1188,7 @@ function giaoCa_(now) {
   PropertiesService.getScriptProperties().setProperty('GIAO_CA_LAST', khoa);
   try { doiKhopERP(); } catch (e) { console.error('Đối khớp ERP trước giao ca: ' + e); }   // v23h: tự hoàn thành theo ERP trước khi lập bản tin
   try { banTinCuoiCa_(); } catch (e) { console.error('Bản tin giao ca: ' + e); }
-  try { tuDongDongPhieuTon_(now); } catch (e) { console.error('Tự đóng phiếu tồn: ' + e); }
+  try { chuyenCanRaSoat_(now); } catch (e) { console.error('Chuyển phiếu cần rà soát: ' + e); }
   try { guiChuaHoanThanh_(now); } catch (e) { console.error('Phiếu chưa hoàn thành: ' + e); }
   try { kiemTraLo_(now, moc); } catch (e) { console.error('Rà soát đầu ca: ' + e); }
 }
@@ -1644,7 +1655,7 @@ function doiKhopERP() {
         list.map(e => e.nguoi).join(', '), list.map(e => e.hangXN).join(', '), kq, ct]);
       (perOrder[i] = perOrder[i] || []).push(ma + ': ' + kq + (ct ? ' (' + ct + ')' : ''));
     });
-    if (coERP && (st === 'Chờ tiếp nhận' || st === 'Đã tiếp nhận')) autoHT.push(i);
+    if (coERP && (st === 'Chờ tiếp nhận' || st === 'Đã tiếp nhận' || st === 'Cần rà soát')) autoHT.push(i);
   });
   Object.keys(erp).forEach(kk => {
     if (seen[kk]) return;
@@ -1688,7 +1699,7 @@ function doiKhopERP() {
     o['Trạng thái'] = 'Hoàn thành';
     Object.keys(o).forEach(h => sh.getRange(row, C[h] + 1).setValue(o[h]));
     log_(sh, row, 'Tự hoàn thành theo ERP – giờ thực tế lấy từ ERP module 07');
-    ttMoi.push(r[0] + '/' + cbTA_(r));
+    if (r[C['Trạng thái']] !== 'Cần rà soát' && !quaHan24_(r)) ttMoi.push(r[0] + '/' + cbTA_(r));   // v28m: phiếu cần rà soát tự hoàn thành im lặng
   });
   if (ttMoi.length) try {
     const m = new ZMsg_(); m.add('✅ TỰ HOÀN THÀNH THEO ERP: ' + ttMoi.length + ' phiếu', ['b']);
@@ -2020,6 +2031,7 @@ function dongBoViTriACDM() {
   try { hangDoi_(); } catch (e) { console.error('Hàng đợi phiếu báo sớm: ' + e); }
   try { nhacXacNhan_(); } catch (e) { console.error(e); }
   try { kiemTraLo_(); } catch (e) { console.error('Kiểm tra lô phiếu: ' + e); }
+  try { if (Date.now() - +(P_('RS24_LAST') || 0) > 3600e3) { PropertiesService.getScriptProperties().setProperty('RS24_LAST', String(Date.now())); chuyenCanRaSoat_(new Date()); } } catch (e) { console.error('Cần rà soát: ' + e); }   // v28m: mỗi giờ
   try { giaoCa_(); } catch (e) { console.error('Giao ca: ' + e); }
   try { boSungTA_(); } catch (e) { console.error('Turnaround: ' + e); }
 }
@@ -2812,7 +2824,7 @@ function msgThongBaoChuyenNhom_() {
  * Phiếu có ERP thì giữ nguyên để Trực Đội ghi Hoàn thành. Chạy tay: dongPhieuTonNgay().
  */
 const TU_DONG_GIO = 6;
-function dongPhieuTonNgay() { tuDongDongPhieuTon_(new Date(), true); }
+function dongPhieuTonNgay() { console.log('Đã chuyển Phiếu cần rà soát: ' + chuyenCanRaSoat_(new Date(), true)); }   // v28m: thay tự đóng bằng chuyển 'Cần rà soát'
 function tuDongDongPhieuTon_(now, log) {
   now = now || new Date();
   const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return 0;
@@ -2869,6 +2881,7 @@ function caiLichRaSoat9h() {
 function guiBaoCaoRaSoatNgay() { return baoCaoRaSoatPhuTro(); }
 function baoCaoRaSoatPhuTro() {
   try { doiKhopERP(); } catch (e) { console.error('Đối khớp ERP: ' + e); }
+  try { chuyenCanRaSoat_(new Date()); } catch (e) { console.error(e); }
   const now = new Date(), H = 3600e3, hmd = d => d ? Utilities.formatDate(new Date(d), TZ, 'dd/MM/yyyy HH:mm') : '';
   const sh = getSheet_(), n = sh.getLastRow() - 1; if (n < 1) return;
   const v = sh.getRange(2, 1, n, HEADERS.length).getValues().filter(r => r[0]);
@@ -2882,7 +2895,7 @@ function baoCaoRaSoatPhuTro() {
     .forEach(([a, b]) => { if (String(e).indexOf(a) >= 0 && k.indexOf(b) < 0) k.push(b); }); return k.join(', '); };
   const tu30 = now.getTime() - 30 * 86400e3, gui = r => r[1] instanceof Date ? r[1].getTime() : 0;
   const tat = v.filter(r => gui(r) >= tu30).sort((a, b) => gui(b) - gui(a));
-  const can = v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(g(r, 'Trạng thái')) >= 0).map(r => ({ r, h: het(r) || gui(r) })).sort((a, b) => a.h - b.h);
+  const can = v.filter(r => ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Cần rà soát'].indexOf(g(r, 'Trạng thái')) >= 0).map(r => ({ r, h: het(r) || gui(r) })).sort((a, b) => a.h - b.h);
   const lech = tat.filter(r => loaiLech(g(r, 'ERP đối khớp')));
   const dem = {}; tat.forEach(r => { const s = g(r, 'Trạng thái'); dem[s] = (dem[s] || 0) + 1; });
   const qua24 = can.filter(o => now - o.h >= 24 * H).length, qua2 = can.filter(o => now - o.h >= 2 * H && now - o.h < 24 * H).length;
@@ -2901,10 +2914,10 @@ function baoCaoRaSoatPhuTro() {
   const s0 = ss.getSheets()[0].setName('Tổng hợp');
   s0.getRange(1, 1).setValue('RÀ SOÁT PHIẾU YÊU CẦU DỊCH VỤ PHỤ TRỢ – CẦU HÀNH KHÁCH T2').setFontWeight('bold').setFontSize(14).setFontColor(BLUE);
   s0.getRange(2, 1).setValue('Lập tự động lúc ' + hmd(now) + ' (BOT phụ trợ). Phiếu 30 ngày gần nhất; ERP T2 14 ngày. Mở phiếu xử lý: app phutro-nia.pages.dev → Tìm phiếu / Quản trị.').setFontStyle('italic');
-  const tom = [['Phiếu tồn (Chờ + Đã tiếp nhận)', can.length], ['…quá giờ cấp ≥ 24 giờ', qua24], ['…quá giờ cấp 2–24 giờ', qua2],
+  const tom = [['Phiếu tồn (Chờ / Đã tiếp nhận / Cần rà soát)', can.length], ['…trong đó Phiếu cần rà soát (quá 24 giờ)', can.filter(o => g(o.r, 'Trạng thái') === 'Cần rà soát').length], ['…quá giờ cấp ≥ 24 giờ', qua24], ['…quá giờ cấp 2–24 giờ', qua2],
     ['Phiếu lệch ERP (30 ngày)', lech.length], ['…khác loại / vượt phiếu (cần hãng xác nhận)', lechKL]];
   bang(s0, 4, ['Chỉ tiêu', 'Số phiếu'], tom, [330, 90]);
-  const sts = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Hoàn thành', 'Không thực hiện', 'Hủy', 'Báo ảo'];
+  const sts = ['Chờ tiếp nhận', 'Đã tiếp nhận', 'Cần rà soát', 'Hoàn thành', 'Không thực hiện', 'Hủy', 'Báo ảo'];
   s0.getRange(11, 1).setValue('Trạng thái phiếu 30 ngày').setFontWeight('bold');
   s0.getRange(12, 1, 1, 2).setValues([['Trạng thái', 'Số phiếu']]).setFontWeight('bold').setFontColor('#FFFFFF').setBackground(BLUE);
   s0.getRange(13, 1, sts.length, 2).setValues(sts.map(x => [x, dem[x] || 0]));
@@ -2917,7 +2930,7 @@ function baoCaoRaSoatPhuTro() {
   bang(s1, 1, ['Mã phiếu', 'Trạng thái', 'NV phân công', 'Ngày PV', 'Vị trí', 'Hãng', 'Chuyến', 'Dịch vụ yêu cầu', 'Hết giờ cấp', 'Quá giờ (giờ)', 'Người yêu cầu', 'ERP đối khớp', 'Đề xuất xử lý'],
     can.map(o => { const r = o.r, q = Math.max(0, Math.round((now - o.h) / H * 10) / 10), e = String(g(r, 'ERP đối khớp') || '');
       return [r[0], g(r, 'Trạng thái'), g(r, 'NV được phân công') || '(chưa phân công)', fmtD_(ngayPhieu_(r)), pad2_(g(r, 'Cầu')), g(r, 'Hãng'), cbTA_(r), dvs(r), hmd(o.h), q, g(r, 'Họ tên người yêu cầu'), e,
-        g(r, 'Trạng thái') === 'Chờ tiếp nhận' ? 'Đối chiếu ERP: có cấp → Hoàn thành; không → Không thực hiện' : (!e || /Không sử dụng/.test(e) ? 'ERP chưa có bản ghi → NV nhập ERP hoặc Trực Đội ghi Hoàn thành / Không thực hiện' : 'Kiểm tra ERP, ghi Hoàn thành')]; }),
+        g(r, 'Trạng thái') === 'Cần rà soát' ? 'Quá 24 giờ – đối chiếu ERP: có cấp → Hoàn thành (ghi thực tế); không → Không thực hiện. Không gửi thông báo.' : g(r, 'Trạng thái') === 'Chờ tiếp nhận' ? 'Đối chiếu ERP: có cấp → Hoàn thành; không → Không thực hiện' : (!e || /Không sử dụng/.test(e) ? 'ERP chưa có bản ghi → NV nhập ERP hoặc Trực Đội ghi Hoàn thành / Không thực hiện' : 'Kiểm tra ERP, ghi Hoàn thành')]; }),
     [110, 100, 150, 85, 55, 50, 110, 300, 120, 80, 150, 300, 300]);
   can.forEach((o, i) => { const q = (now - o.h) / H; if (q >= 24) s1.getRange(i + 2, 10).setBackground('#F8CBAD').setFontColor('#C00000').setFontWeight('bold'); else if (q >= 2) s1.getRange(i + 2, 10).setBackground('#FFE699'); });
   // Lệch ERP
@@ -2950,7 +2963,7 @@ function baoCaoRaSoatPhuTro() {
   const top = nvs.slice(0, 5).map(k => k + ' ' + theoNV[k]).join(', ');
   const m = new ZMsg_();
   m.add('📊 BÁO CÁO RÀ SOÁT PHỤ TRỢ T2 – ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy'), ['b', DO]);
-  m.line().add('• Phiếu tồn chưa hoàn thành: ' + can.length + (can.length ? ' (quá giờ ≥ 24h: ' + qua24 + ', 2–24h: ' + qua2 + ')' : ''), ['b']);
+  m.line().add('• Phiếu tồn chưa hoàn thành: ' + can.length + (can.length ? ' (Phiếu cần rà soát – quá 24h: ' + qua24 + ', quá giờ 2–24h: ' + qua2 + ')' : ''), ['b']);
   if (top) m.line().add('• Nhiều phiếu tồn nhất: ' + top);
   m.line().add('• Lệch ERP 30 ngày: ' + lech.length + ' phiếu (khác loại / vượt phiếu: ' + lechKL + ')');
   m.line().add('• 30 ngày: ' + tat.length + ' phiếu – Hoàn thành ' + (dem['Hoàn thành'] || 0) + ', Hủy ' + (dem['Hủy'] || 0) + ', Không TH ' + (dem['Không thực hiện'] || 0));
@@ -2959,4 +2972,31 @@ function baoCaoRaSoatPhuTro() {
   sendZalo_(m, CA6_() || CA2A_() || undefined);
   console.log('Đã gửi báo cáo rà soát: ' + file.getUrl());
   return file.getUrl();
+}
+
+
+/* ======================= 17. PHIẾU CẦN RÀ SOÁT (v28m – 29/12/2026) ======================= */
+/**
+ * Anh Thanh Nam chốt 29/12/2026: phiếu tồn QUÁ 24 GIỜ sau giờ đóng cấp (không ghi giờ: 24 giờ sau khi gửi) chỉ còn tác dụng KIỂM SOÁT.
+ * → tự chuyển trạng thái "Cần rà soát", KHÔNG gửi tin (CA2A, CA2, CA6, nhóm hãng); không nhắc, không vào bản tin tồn.
+ * → mọi cập nhật sau đó (Hoàn thành / Không thực hiện / Hủy / tự hoàn thành theo ERP) đều im lặng, chỉ ghi Lịch sử.
+ * → theo dõi qua báo cáo rà soát 09:00 (trang "Cần xử lý") và trang Quản trị.
+ */
+function quaHan24_(r) {
+  const g = khungGio_(r, ngayPhieu_(r)), now = Date.now();
+  if (g) return now - g.den >= 24 * 3600e3;
+  return r[1] instanceof Date && now - r[1].getTime() >= 24 * 3600e3;
+}
+function chuyenCanRaSoat_(now, log) {
+  const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return 0;
+  const from = Math.max(2, last - 1500), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues(), hd = docHD_();
+  let n = 0;
+  v.forEach((r, i) => {
+    if (!r[0] || ['Chờ tiếp nhận', 'Đã tiếp nhận'].indexOf(r[C['Trạng thái']]) < 0 || hd[r[0]] || !quaHan24_(r)) return;
+    sh.getRange(from + i, C['Trạng thái'] + 1).setValue('Cần rà soát');
+    log_(sh, from + i, 'Quá 24 giờ sau giờ cấp, chưa hoàn thành (' + r[C['Trạng thái']] + ') → Phiếu cần rà soát: chỉ kiểm soát, không thông báo');
+    n++;
+  });
+  if (log) console.log('Chuyển ' + n + ' phiếu sang "Cần rà soát"');
+  return n;
 }
