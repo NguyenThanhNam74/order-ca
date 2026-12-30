@@ -303,7 +303,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 /* ================== CẤU HÌNH ================== */
 const API_URL = "https://script.google.com/macros/s/AKfycbx1CzX5TCdYl4sH_pbToA-mYVQmBbpBnw5J_9Vku8Wb2fPS1ZwmXGDL3yOTtA5aGciV/exec";
 const APP_KEY = "CA4-NIA";    // trùng APP_KEY trong Script Properties
-const CAU_T2 = [2,3,4,5,6,7,8,12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30,31,32,33];  // 27 vị trí T2 (không có 29)
+const CAU_T2 = [2,3,4,5,6,7,8,12,112,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30,31,32,33];  // 27 vị trí T2 (không có 29)
 const SVC = [
   {k:"dien", ic:"⚡", ten:"Điện - GPU",     tg:"điện", loai:["90KVA","180KVA","360KVA"]},
   {k:"nuoc", ic:"💧", ten:"Nước sạch - PWS", tg:"nước", loai:["Under 200 seats","Above 200 seats"], luong:true, noTime:true},
@@ -371,7 +371,9 @@ const ls = (k,v) => v===undefined ? JSON.parse(localStorage.getItem(k)||"null") 
 if (!ONLINE) $("demoNote").style.display="block";
 
 /* ---------- Khởi tạo form ---------- */
-$("cau").innerHTML = '<option value="">--</option>' + CAU_T2.map(c=>`<option value="${c}">Cầu ${String(c).padStart(2,"0")}</option>`).join("");
+/* v30: vị trí 12B (mã 112) – không có cầu, chỉ cấp nước */
+const vtTxt=c=>+c===112?"12B":String(c).padStart(2,"0");
+$("cau").innerHTML = '<option value="">--</option>' + CAU_T2.map(c=>`<option value="${c}">${+c===112?"12B – không cầu, chỉ cấp NƯỚC":"Cầu "+vtTxt(c)}</option>`).join("");
 $("ngay").value = today(); $("staffDate").value = today(); $("fNgay").value = today();
 /* v28h: chỉ chọn ngày bay hôm qua (chuyến sau 0h) → ngày mai; tự làm mới khi mở app qua ngày */
 function gioiHanNgay(){ const d=new Date(), f=x=>{ const y=new Date(d.getFullYear(),d.getMonth(),d.getDate()+x); return y.getFullYear()+"-"+String(y.getMonth()+1).padStart(2,"0")+"-"+String(y.getDate()).padStart(2,"0"); }; $("ngay").min=f(-1); $("ngay").max=f(1); if($("ngay").value<f(-1)||$("ngay").value>f(1)) $("ngay").value=f(0); }
@@ -410,11 +412,11 @@ document.querySelectorAll(".up2").forEach(i=>i.addEventListener("input",()=>i.va
 let selFl=null, flItems=[];
 function setInfo(f){
   selFl=f; const taB=$("iTA"); if(taB){ taB.style.display=f&&f.ta?"block":"none"; taB.textContent=f&&f.ta?"🔄 Turnaround (cùng tàu "+(f.soDK||"")+"): "+f.ta:""; } $("iRoute").textContent=f&&f.route||"—"; $("iLoaiTB").textContent=f&&f.loaiTB||"—"; $("iSoDK").textContent=f&&f.soDK||"—";
-  $("iHang").textContent=f&&(f.hang||f.cb.slice(0,2))||"—"; $("iCau").textContent=$("cau").value?String($("cau").value).padStart(2,"0"):"—";
+  $("iHang").textContent=f&&(f.hang||f.cb.slice(0,2))||"—"; $("iCau").textContent=$("cau").value?vtTxt($("cau").value):"—";
 }
 function updLabel(n){ $("flLabel").firstChild.textContent=`Số hiệu chuyến bay ${$("loaiChuyen").value==="Đến"?"đến":"đi"}${n!=null?" ("+n+")":""} `; }
 function showDown(st){
-  const box=$("tbDown"), vt=String($("cau").value).padStart(2,"0");
+  const box=$("tbDown"), vt=vtTxt($("cau").value);
   st=st||{};
   const downs=SVC.flatMap(s=>((st[s.k]||{}).down||[]).map(x=>({x,lock:st[s.k].lock})));
   box.classList.toggle("warnonly",!downs.some(d=>d.lock));
@@ -640,7 +642,7 @@ window.addEventListener("online",flushQueue); showQueue(); flushQueue();
 function toItem(p,id){ return {id,gui:new Date().toTimeString().slice(0,5)+" "+new Date().toLocaleDateString("vi-VN").slice(0,5),soThe:p.soThe,hoTen:p.hoTen,
   ngay:p.ngay.split("-").reverse().join("/"),cau:p.cau,cbDen:p.loaiChuyen==="Đến"?p.cb:"",changDen:p.loaiChuyen==="Đến"?p.route:"",cbDi:p.loaiChuyen==="Đến"?"":p.cb,changDi:p.loaiChuyen==="Đến"?"":p.route,soDK:p.soDK,loaiTB:p.loaiTB,dien:p.dien,nuoc:p.nuoc,khi:p.khi,trangThai:"Chờ tiếp nhận",clientId:p.clientId}; }
 function renderCard(o, mode){
-  const s=ST[o.trangThai]??0, cau=String(o.cau).padStart(2,"0");
+  const s=ST[o.trangThai]??0, cau=vtTxt(o.cau);
   const fl=(lbl,ic,no,rt)=>`<div><div class="lbl">${ic} ${lbl}</div>${no?`<div class="no">${no}</div><div class="rt">${rt||""}</div>${o.soDK||o.loaiTB?`<div class="rt">${[o.soDK,o.loaiTB].filter(Boolean).join(" · ")}</div>`:""}<span class="stand">${cau}</span>`:`<div class="empty">—</div>`}</div>`;
   const hm=t=>{ const m=String(t||"").match(/(\d{2}:\d{2})$/); return m?m[1]:String(t||""); };
   const dd=t=>{ let m=String(t||"").match(/^(\d{2}\/\d{2}\/\d{4})/); if(m) return m[1]; m=String(t||"").match(/^(\d{4})-(\d{2})-(\d{2})/); return m?`${m[3]}/${m[2]}/${m[1]}`:o.ngay; };
@@ -918,7 +920,7 @@ function doneOrder(id){
 let ttId=null;
 function openThucTe(id){
   const o=staffItems.find(x=>x.id===id); if(!o) return; ttId=id;
-  $("ttInfo").textContent=`${o.id} · ${o.cbDi||o.cbDen} · vị trí ${String(o.cau).padStart(2,"0")} · ${o.ngay}`;
+  $("ttInfo").textContent=`${o.id} · ${o.cbDi||o.cbDen} · vị trí ${vtTxt(o.cau)} · ${o.ngay}`;
   $("ttBody").innerHTML=SVC.map(s=>{ const x=o[s.k];
     return `<div class="ttsv"><div class="sv2-head"><b>${s.ic} ${s.ten}</b><div class="chips" id="tts_${s.k}">
       <button type="button" class="none ${x?"":"on"}" data-v="">Không cấp</button>${s.loai.map(l=>`<button type="button" data-v="${l}" class="${x&&x.loai===l?"on":""}">${l}</button>`).join("")}</div></div>
@@ -1062,6 +1064,7 @@ const ENP=[
  [/^Đã hủy (\S+) – BOT đã báo NV cầu\.$/,"Cancelled $1 – bridge staff have been notified."],
  [/^VD: (.+)$/,"e.g. $1"],
  [/^Vị trí (\d+) không có (GPU|PCA|PWS) cố định, hãng gọi xe của PVMĐ\.$/,"Stand $1 has no fixed $2 – please request a mobile unit from your ground handler."],
+ [/^Vị trí 12B không có cầu hành khách – chỉ cấp NƯỚC \(PWS\); (GPU|PCA) hãng gọi xe của PVMĐ\.$/,"Stand 12B has no boarding bridge – potable water (PWS) only; please request a mobile $1 from your ground handler."],
  [/^(.+) hỏng, hãng gọi xe của PVMĐ\.$/,"$1 out of service – please request a mobile unit from your ground handler."],
  [/^(.+) hỏng, cấp bằng (.+)\.$/,"$1 out of service – service will be provided by $2."],
  [/^Vị trí (\d+) chỉ cấp được (.+) cho dịch vụ (\S+)$/,"Stand $1 can only supply $2 for $3"],
