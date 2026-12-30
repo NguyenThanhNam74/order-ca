@@ -180,12 +180,16 @@ function handle_(d) {
   try { ensureV5_(); } catch (e) { console.error(e); }
   if (d.action === 'pushFlights') return pushFlights_(d);          // máy cầu nối trong mạng Cảng đẩy lịch bay ACDM lên
   if (d.key !== P_('APP_KEY')) return { ok: false, error: 'Sai mã ứng dụng' };
-  const staff = ['list', 'confirm', 'get', 'staffCheck', 'uqList'].indexOf(d.action) >= 0;
+  const staff = ['list', 'confirm', 'get', 'staffCheck', 'uqList', 'pcXem', 'pcLuu', 'pcDs', 'pcXoa'].indexOf(d.action) >= 0;   // v31: pc* = phân công tay
   if (staff && String(d.k || '') !== staffKey_())
     return { ok: false, error: 'NO_STAFF', msg: 'Máy này chưa mở chức năng tiếp nhận. Bấm link tiếp nhận trong tin BOT (nhóm CA2A / CA2 / Trực Đội) một lần.' };
   if (d.action === 'staffCheck') return { ok: true };
   if (/^admin/.test(d.action || '')) return admin_(d);                 // v27: trang quản trị (#admin) – tài khoản + mật khẩu
   switch (d.action) {
+    case 'pcXem': return pcXem_(d);
+    case 'pcLuu': return pcLuu_(d);
+    case 'pcDs':  return pcDs_();
+    case 'pcXoa': return pcXoa_(d);
     case 'scan':    return scanCard_(d.anhThe);
     case 'danhMuc': return { ok: true, dien: TB_DANH_MUC.dien, khi: TB_DANH_MUC.khi };
     case 'mine':    return listOrders_(r => cids_(r[C['Client ID']]).some(x => (d.clientIds || []).indexOf(x) >= 0), 30);   // gồm cả phiếu tự tạo khi ACDM đổi vị trí
@@ -800,7 +804,7 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong, opts) {
       hang = '🏁 ' + cb + ' · vị trí ' + vt + ': đã cấp xong (' + id + ')' + (lech.length ? ' – có thay đổi so với phiếu yêu cầu: ' + lech.join('; ') : '');
     } else if (status === 'Đã tiếp nhận') {
       if (phanCong) sh.getRange(f.r, C['NV được phân công'] + 1, 1, 2).setValues([[phanCong, new Date()]]);
-      log_(sh, f.r, (opts.auto ? 'TỰ TIẾP NHẬN theo lịch trực ' + opts.auto + ' – ' : 'Trực Đội tiếp nhận – ') + (nv || '') + (phanCong ? ' · phân công ' + phanCong : ''));
+      log_(sh, f.r, (opts.auto ? 'TỰ TIẾP NHẬN theo ' + (/^phân công tay/.test(opts.auto) ? opts.auto : 'lịch trực ' + opts.auto) + ' – ' : 'Trực Đội tiếp nhận – ') + (nv || '') + (phanCong ? ' · phân công ' + phanCong : ''));
       m.add('✅ ĐÃ TIẾP NHẬN PHIẾU YC ' + id, B).add(' · ' + cb + ' · ').add('VỊ TRÍ ' + vt, RB);
       m.line().add('Trực Đội: ' + (nv || ''));
       if (phanCong) m.add(' · ').add('Phân công: ' + phanCong, B);
@@ -827,7 +831,7 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong, opts) {
     if (status === 'Đã tiếp nhận') {
       m.line().add('❌ Link HỦY phiếu (Trực Đội / người yêu cầu hủy ngay; người khác khai báo thẻ + lý do): ' + huyLink_(id));
       if (!opts.auto) sendZalo_(m, CA2A_() || undefined);                // v29: tự tiếp nhận → tin phiếu ở CA2A đã ghi rõ, không gửi thêm                                // Trực Đội vừa thao tác → chỉ báo nhóm tiếp nhận (CA2A, hoặc CA2 khi chưa tách)
-      guiCA2_(msgCA2_(r, '✅ PHÂN CÔNG CẤP DỊCH VỤ', [[opts.auto ? 'Tiếp nhận: tự động theo lịch trực ' + opts.auto : 'Trực Đội tiếp nhận: ' + (nv || '')], ['👷 NV thực hiện: ' + (phanCong || r[C['NV được phân công']] || '(Trực Đội phân công trực tiếp)'), ['b']]], true));
+      guiCA2_(msgCA2_(r, '✅ PHÂN CÔNG CẤP DỊCH VỤ', [[opts.auto ? 'Tiếp nhận: tự động theo ' + (/^phân công tay/.test(opts.auto) ? opts.auto : 'lịch trực ' + opts.auto) : 'Trực Đội tiếp nhận: ' + (nv || '')], ['👷 NV thực hiện: ' + (phanCong || r[C['NV được phân công']] || '(Trực Đội phân công trực tiếp)'), ['b']]], true));
     } else {
       sendNoiBo_(m);                                                     // CA2A (hoặc CA2 + Trực Đội khi chưa tách)
       if (r[C['Trạng thái']] === 'Đã tiếp nhận' && status !== 'Hoàn thành')   // phiếu đã giao NV → CA2 phải biết để dừng
@@ -1032,7 +1036,7 @@ function msgOrder_(r, old, lyDo, nguoiKhac, pre) {
   if (r[C['Nguồn tên/số thẻ']] === 'Nhập tay (không ảnh)') m.line().add('⚠️ Người yêu cầu NHẬP TAY số thẻ, họ tên (không gửi ảnh thẻ) – NV cầu đối chiếu thẻ khi phục vụ', B);
   const sat = giaoCaSat_(r); if (sat) m.line().add(sat, RB);
   const tu = TU_TN_.find(x => x.id === r[0]);                               // v29: đã có lịch trực → tự tiếp nhận, không cần link
-  if (tu) m.line().add('🤖 TỰ TIẾP NHẬN THEO LỊCH TRỰC ' + tu.ca + ' ' + tu.ngay.slice(8) + '/' + tu.ngay.slice(5, 7) + ': phân công ' + tu.ten + ' (vị trí ' + pad2_(r[C['Cầu']]) + ' – ' + tu.vt + ')', RB);
+  if (tu) m.line().add('🤖 TỰ TIẾP NHẬN ' + (tu.nguon === 'tay' ? 'THEO PHÂN CÔNG TAY ' + tu.ca : 'THEO LỊCH TRỰC ' + tu.ca + ' ' + tu.ngay.slice(8) + '/' + tu.ngay.slice(5, 7)) + ': phân công ' + tu.ten + ' (vị trí ' + pad2_(r[C['Cầu']]) + ' – ' + tu.vt + ')', RB);
   else m.line().add('👉 Trực Đội bấm để TIẾP NHẬN & PHÂN CÔNG: ', B).add(appUrl_() + '#tn=' + r[0] + '&nv=' + staffKey_());
   return m;
 }
@@ -2048,7 +2052,9 @@ function dongBoViTriACDM() {
   try { if (Date.now() - +(P_('RS24_LAST') || 0) > 3600e3) { PropertiesService.getScriptProperties().setProperty('RS24_LAST', String(Date.now())); chuyenCanRaSoat_(new Date()); } } catch (e) { console.error('Cần rà soát: ' + e); }   // v28m: mỗi giờ
   try { giaoCa_(); } catch (e) { console.error('Giao ca: ' + e); }
   try { boSungTA_(); } catch (e) { console.error('Turnaround: ' + e); }
+  try { thuPhanLai_(); } catch (e) { console.error('Thử phân lại: ' + e); }
   try { xuLyTuTN_(); } catch (e) { console.error('Tự tiếp nhận: ' + e); }
+  try { nhacLapLich_(new Date()); } catch (e) { console.error('Nhắc lập lịch: ' + e); }
 }
 
 /**
@@ -3068,12 +3074,16 @@ function caPhieu_(r) {
   return { ca: 'C4', ngay: Utilities.formatDate(phut < GIAO_CA[0] ? new Date(t - 86400e3) : dt, TZ, 'yyyy-MM-dd') };
 }
 function timNVViTri_(r) {
-  const k = caPhieu_(r), ds = (lichTrucMap_()[k.ngay + '|' + k.ca] || []), cau = +r[C['Cầu']] === VT_12B ? 12 : +r[C['Cầu']];   // v30: 12B → NV trực cầu 12
+  const cau = +r[C['Cầu']] === VT_12B ? 12 : +r[C['Cầu']];
+  const g0 = khungGio_(r, ngayPhieu_(r)), tPh = g0 ? g0.tu : Date.now();
+  const tay = pcTim_(cau, tPh); if (tay) return tay;                          // v31: phân công tay (Trực Đội dán) được ưu tiên trong khung giờ
+  if (!P_('LICH_TRUC_KEY')) return null;
+  const k = caPhieu_(r), ds = (lichTrucMap_()[k.ngay + '|' + k.ca] || []);   // v30: 12B → NV trực cầu 12
   const nv = ds.find(x => x.cau[0] === cau) || ds.find(x => x.cau.indexOf(cau) >= 0);
   return nv ? { ten: nv.ten, vt: nv.vt, ca: k.ca, ngay: k.ngay } : null;
 }
 function datTuTN_(r) {
-  if (String(P_('TU_TIEP_NHAN') || '1') === '0' || !P_('LICH_TRUC_KEY')) return;
+  if (String(P_('TU_TIEP_NHAN') || '1') === '0') return;
   try { const nv = timNVViTri_(r); if (nv) TU_TN_.push(Object.assign({ id: r[0] }, nv)); }
   catch (e) { console.error('Lịch trực: ' + e); }
 }
@@ -3081,7 +3091,8 @@ function xuLyTuTN_() {
   const ds = TU_TN_.splice(0);
   ds.forEach(x => {
     try {
-      const kq = confirm_(x.id, x.ten, 'Đã tiếp nhận', null, '', x.ten, { auto: x.ca + ' ' + x.ngay.slice(8) + '/' + x.ngay.slice(5, 7) });
+      const kq = confirm_(x.id, x.ten, 'Đã tiếp nhận', null, '', x.ten, { auto: x.nguon === 'tay' ? 'phân công tay ' + x.ca : x.ca + ' ' + x.ngay.slice(8) + '/' + x.ngay.slice(5, 7) });
+      if (x.thuLai && kq && kq.ok) sendNoiBo_('🤖 ' + x.id + ' · vị trí ' + pad2_(x.cau) + ': đã TỰ TIẾP NHẬN ' + (x.nguon === 'tay' ? 'theo phân công tay (' + x.ca + ')' : 'theo lịch trực ' + x.ca) + ' – phân công ' + x.ten + '. Trực Đội không cần bấm link tiếp nhận phiếu này.');
       console.log('Tự tiếp nhận ' + x.id + ' → ' + x.ten + ': ' + JSON.stringify(kq));
     } catch (e) { console.error('Tự tiếp nhận ' + x.id + ': ' + e); }
   });
@@ -3090,4 +3101,141 @@ function xemLichTruc() {
   const map = lichTrucMap_(), d = new Date(), ph = d.getHours() * 60 + d.getMinutes(), k = { ca: ph >= GIAO_CA[0] && ph < GIAO_CA[1] ? 'C3' : 'C4', ngay: Utilities.formatDate(ph < GIAO_CA[0] ? new Date(d - 86400e3) : d, TZ, 'yyyy-MM-dd') };
   Object.keys(map).sort().forEach(key => console.log(key + ': ' + map[key].map(x => x.ten + ' [' + x.cau.join(',') + ']').join(' · ')));
   console.log('Ca hiện tại: ' + k.ca + ' ' + k.ngay);
+}
+
+
+/* ======================= 19. PHÂN CÔNG TAY · THỬ PHÂN LẠI · NHẮC LẬP LỊCH (v31 – 30/12/2026) ======================= */
+/**
+ * LỚP 1 – thuPhanLai_(): mỗi 5 phút, phiếu "Chờ tiếp nhận" chưa quá giờ cấp, không cảnh báo/trùng, không đang xếp hàng đợi
+ *   → thử phân lại theo lịch (phân công tay ưu tiên, rồi API lịch trực). Phân được → tự tiếp nhận + báo CA2A 1 dòng.
+ * LỚP 2 – nhacLapLich_(): 07:00 & 07:20 (ca C3), 19:00 & 19:20 (ca C4) kiểm tra ca sắp tới đã đủ người cho các cầu T2 chưa
+ *   (API + phân công tay). Thiếu → nhắc NHÓM CA2 kèm danh sách cầu thiếu + link dán phân công.
+ * LỚP 3 – Trực Đội dán lịch đêm / sáng / lịch tay vào app (tab Tiếp nhận YC → 📋 Phân công vị trí trong ca, link #pc):
+ *   sheet PHAN_CONG_TAY lưu tên, cầu, khung giờ; trong khung giờ đó được ưu tiên hơn API.
+ */
+const PC_SHEET = 'PHAN_CONG_TAY', PC_HEADERS = ['ID', 'Nhập lúc', 'Người nhập', 'Từ', 'Đến', 'Ca', 'Tên', 'Cầu', 'Nguyên văn', 'Hiệu lực'];
+function pcSheet_() {
+  const ss = getSheet_().getParent(); let sh = ss.getSheetByName(PC_SHEET);
+  if (!sh) { sh = ss.insertSheet(PC_SHEET); sh.appendRow(PC_HEADERS); sh.setFrozenRows(1); }
+  return sh;
+}
+const CAU_SO_ = CAU_T2.filter(c => c !== VT_12B);
+/** Đọc đoạn phân công dán từ Zalo / lịch tay. Mỗi người: "Tên … số cầu"; "14-20" = dải cầu 14→20; dòng có "00:00–04:00" đổi khung giờ cho các dòng sau. */
+function pcPhanTich_(text, tu, den) {
+  const out = [], loi = []; let khTu = tu, khDen = den;
+  const gioMs = (h, m, ref) => { const d = new Date(ref); d.setHours(+h, +(m || 0), 0, 0); let t = d.getTime(); if (t < tu - 3600e3) t += 86400e3; return t; };
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    let line = raw.replace(/^[\s\-•·*▪✅👉🔹🔸+]+/u, '').trim(); if (!line) return;
+    if (/^(ghi chú|lưu ý|note|chú ý)/i.test(line)) return;                                   // dòng ghi chú: bỏ qua
+    line = line.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, ' ');                                // bỏ ngày dd/mm/yyyy
+    if (/(phân công|lịch|ngày|đêm|sáng|tối|\bca\b|kíp)/i.test(line) && !/(cầu|vị trí|\bvt\b)\s*\d/i.test(line)) line = line.replace(/\b\d{1,2}\/\d{1,2}\b/g, ' ');   // tiêu đề "ca đêm 30/12" 
+    const tm = line.match(/(\d{1,2})\s*[:hg.]\s*(\d{2})?\s*(?:-|–|—|đến|den|→|>)\s*(\d{1,2})\s*[:hg.]?\s*(\d{2})?/i);
+    if (tm && +tm[1] < 24 && +tm[3] < 24) {
+      khTu = gioMs(tm[1], tm[2], tu); khDen = gioMs(tm[3], tm[4], khTu); if (khDen <= khTu) khDen += 86400e3;
+      line = line.replace(tm[0], ' ').replace(/^[\s:,.·|\-]+/, '');
+    }
+    const re = /([^\d\n·|;,:()\[\]]*?[A-Za-zÀ-ỹĐđ][^\d\n·|;,:()\[\]]*?)\s*[:\-–(]?\s*((?:\d{1,2}\s*[AaBb]?\s*(?:[,;\/&+\-–]|và|\s)\s*)*\d{1,2}\s*[AaBb]?)(?![\d:hg])/g;
+    let m, co = false;
+    while ((m = re.exec(line))) {
+      const ten = m[1].replace(/(^|\s)(cầu|cau|trực|truc|vị trí|vi tri|vt|từ|tu|đến|den|ca|kíp|kip|c[1-4]|k[1-3]|và)(?=\s|$)/gi, ' ').replace(/[^A-Za-zÀ-ỹĐđ\s]/g, ' ')
+        .replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).map(w => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1)).join(' ');
+      if (!ten || ten.length < 3) continue;
+      const cau = [], them = n => { if (cau.indexOf(n) < 0) cau.push(n); };
+      const conLai = m[2].replace(/(\d{1,2})\s*[\-–]\s*(\d{1,2})(?!\s*[AaBb])/g, (x, a, b) => { a = +a; b = +b; if (b > a) { CAU_SO_.forEach(c => { if (c >= a && c <= b) them(c); }); return ' '; } return ' ' + a + ' ' + b + ' '; });
+      conLai.replace(/(\d{1,2})\s*([AaBb])?/g, (x, a, ab) => { a = +a; if (a === 12 && /b/i.test(ab || '')) them(VT_12B); else if (CAU_SO_.indexOf(a) >= 0) them(a); return ''; });
+      if (!cau.length) { loi.push(raw.trim() + ' → không có số cầu T2'); co = true; continue; }
+      out.push({ ten, cau, tu: khTu, den: khDen, nv: raw.trim() }); co = true;
+    }
+    if (!co && /[A-Za-zÀ-ỹ]/.test(line) && /\d/.test(line)) loi.push(raw.trim() + ' → không đọc được tên + cầu');
+  });
+  const thieu = CAU_SO_.filter(c => !out.some(x => x.cau.indexOf(c) >= 0));
+  return { ds: out, loi, thieu };
+}
+const hmd_ = t => Utilities.formatDate(new Date(t), TZ, 'HH:mm dd/MM');
+function pcKhung_(d) {
+  const now = new Date(), ph = now.getHours() * 60 + now.getMinutes();
+  let tu = d.tu ? new Date(d.tu).getTime() : now.getTime(), den;
+  if (d.den) den = new Date(d.den).getTime();
+  else { const x = new Date(now); if (ph < GIAO_CA[0]) x.setHours(7, 30, 0, 0); else if (ph < GIAO_CA[1]) x.setHours(19, 30, 0, 0); else { x.setDate(x.getDate() + 1); x.setHours(7, 30, 0, 0); } den = x.getTime(); }
+  if (!(den > tu)) throw new Error('Khung giờ không hợp lệ (Đến phải sau Từ)');
+  return { tu, den };
+}
+function pcXem_(d) {
+  try { const k = pcKhung_(d), p = pcPhanTich_(d.text, k.tu, k.den);
+    return { ok: true, tu: k.tu, den: k.den, ds: p.ds.map(x => ({ ten: x.ten, cau: x.cau.map(pad2_), tu: hmd_(x.tu), den: hmd_(x.den) })), loi: p.loi, thieu: p.thieu.map(pad2_) };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function pcLuu_(d) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const k = pcKhung_(d), p = pcPhanTich_(d.text, k.tu, k.den); if (!p.ds.length) return { ok: false, error: 'Không đọc được người nào – kiểm tra lại đoạn dán (mỗi người: tên + số cầu).' };
+    const sh = pcSheet_(), n = sh.getLastRow() - 1, tuMin = Math.min.apply(null, p.ds.map(x => x.tu)), denMax = Math.max.apply(null, p.ds.map(x => x.den));
+    if (n > 0) { const v = sh.getRange(2, 1, n, PC_HEADERS.length).getValues();      // bản mới thay bản cũ trùng khung giờ
+      v.forEach((r, i) => { if (r[9] === 'Có' && new Date(r[3]).getTime() < denMax && new Date(r[4]).getTime() > tuMin) sh.getRange(i + 2, 10).setValue('Thay bởi bản ' + hmd_(Date.now())); }); }
+    const id = 'PC' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss'), ca = (h => h >= GIAO_CA[0] && h < GIAO_CA[1] ? 'C3' : 'C4')(new Date(tuMin).getHours() * 60 + new Date(tuMin).getMinutes());
+    sh.getRange(sh.getLastRow() + 1, 1, p.ds.length, PC_HEADERS.length).setValues(p.ds.map(x =>
+      [id, new Date(), String(d.nguoi || '').trim(), new Date(x.tu), new Date(x.den), ca, x.ten, x.cau.map(pad2_).join(','), x.nv, 'Có']));
+    CacheService.getScriptCache().remove('PC_TAY');
+    const m = new ZMsg_(); m.add('📋 ĐÃ CẬP NHẬT PHÂN CÔNG VỊ TRÍ ' + hmd_(tuMin) + ' → ' + hmd_(denMax), ['b']).add(d.nguoi ? ' (' + d.nguoi + ')' : '');
+    m.line().add(p.ds.map(x => x.ten + ' ' + x.cau.map(pad2_).join(',')).join(' · '));
+    if (p.thieu.length) m.line().add('⚠️ Chưa có người: cầu ' + p.thieu.map(pad2_).join(', '), ['b', DO]);
+    m.line().add('Phiếu trong khung giờ này tự tiếp nhận & phân công theo bảng trên.');
+    try { sendNoiBo_(m); } catch (e) { }
+  } finally { lock.releaseLock(); }
+  try { thuPhanLai_(); xuLyTuTN_(); } catch (e) { console.error(e); }
+  return Object.assign(pcXem_(d), { luu: true });
+}
+function pcTay_() {
+  const c = CacheService.getScriptCache(), hit = c.get('PC_TAY'); if (hit) return JSON.parse(hit);
+  const ss = getSheet_().getParent(), sh = ss.getSheetByName(PC_SHEET); if (!sh || sh.getLastRow() < 2) return [];
+  const now = Date.now(), from = Math.max(2, sh.getLastRow() - 600);
+  const ds = sh.getRange(from, 1, sh.getLastRow() - from + 1, PC_HEADERS.length).getValues()
+    .filter(r => r[9] === 'Có' && new Date(r[4]).getTime() > now - 12 * 3600e3)
+    .map(r => ({ id: r[0], tu: new Date(r[3]).getTime(), den: new Date(r[4]).getTime(), ca: r[5], ten: r[6], cau: String(r[7]).split(',').map(x => /12B/i.test(x) ? VT_12B : +x), nv: r[8], nguoi: r[2] }));
+  try { c.put('PC_TAY', JSON.stringify(ds), 300); } catch (e) { }
+  return ds;
+}
+function pcTim_(cau, t) {
+  const ds = pcTay_().filter(x => t >= x.tu && t < x.den);
+  const x = ds.find(y => y.cau[0] === cau) || ds.find(y => y.cau.indexOf(cau) >= 0);
+  return x ? { ten: x.ten, vt: x.nv, ca: x.ca, ngay: Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd'), nguon: 'tay' } : null;
+}
+function pcDs_() { return { ok: true, ds: pcTay_().filter(x => x.den > Date.now()).map(x => ({ id: x.id, ten: x.ten, cau: x.cau.map(pad2_).join(','), tu: hmd_(x.tu), den: hmd_(x.den), nguoi: x.nguoi })) }; }
+function pcXoa_(d) {
+  const sh = pcSheet_(), n = sh.getLastRow() - 1; if (n < 1) return { ok: true };
+  const v = sh.getRange(2, 1, n, 1).getValues(); let k = 0;
+  v.forEach((r, i) => { if (r[0] === d.id) { sh.getRange(i + 2, 10).setValue('Đã xóa ' + hmd_(Date.now())); k++; } });
+  CacheService.getScriptCache().remove('PC_TAY'); return { ok: true, xoa: k };
+}
+/** LỚP 1: thử phân lại phiếu Chờ tiếp nhận (lịch có muộn) */
+function thuPhanLai_() {
+  if (String(P_('TU_TIEP_NHAN') || '1') === '0') return;
+  const sh = getSheet_(), last = sh.getLastRow(); if (last < 2) return;
+  const from = Math.max(2, last - 200), v = sh.getRange(from, 1, last - from + 1, HEADERS.length).getValues(), hd = docHD_(), now = Date.now();
+  v.forEach(r => {
+    if (!r[0] || r[C['Trạng thái']] !== 'Chờ tiếp nhận' || hd[r[0]] || TU_TN_.some(x => x.id === r[0])) return;
+    const ls = String(r[C['Lịch sử']] || ''); if (/KIỂM TRA LẠI|TRÙNG|GỘP/i.test(ls)) return;
+    const g = khungGio_(r, ngayPhieu_(r)); if (g ? g.den < now : !(r[1] instanceof Date && now - r[1].getTime() < 6 * 3600e3)) return;
+    try { const nv = timNVViTri_(r); if (nv) TU_TN_.push(Object.assign({ id: r[0], thuLai: true, cau: r[C['Cầu']] }, nv)); } catch (e) { console.error(e); }
+  });
+}
+/** LỚP 2: nhắc lập lịch trước giao ca – gửi NHÓM CA2 */
+function nhacLapLich_(now) {
+  const ph = now.getHours() * 60 + now.getMinutes(), moc = [[420, 'C3'], [440, 'C3'], [1140, 'C4'], [1160, 'C4']].find(x => ph >= x[0] && ph < x[0] + 10);
+  if (!moc) return;
+  const khoa = 'NHAC_LICH_' + Utilities.formatDate(now, TZ, 'yyyyMMdd') + '_' + moc[0];
+  if (P_(khoa)) return;
+  const tBD = new Date(now); tBD.setHours(moc[1] === 'C3' ? 7 : 19, 30, 0, 0); const t = tBD.getTime() + 5 * 60e3;
+  const ngay = Utilities.formatDate(tBD, TZ, 'yyyy-MM-dd');
+  let api = []; try { api = P_('LICH_TRUC_KEY') ? (lichTrucMap_()[ngay + '|' + moc[1]] || []) : []; } catch (e) { console.error(e); }
+  const tay = pcTay_().filter(x => t >= x.tu && t < x.den);
+  const co = c => api.some(x => x.cau.indexOf(c) >= 0) || tay.some(x => x.cau.indexOf(c) >= 0);
+  const thieu = CAU_SO_.filter(c => !co(c));
+  PropertiesService.getScriptProperties().setProperty(khoa, '1');
+  if (!thieu.length) return;
+  const m = new ZMsg_(), lan2 = moc[0] === 440 || moc[0] === 1160;
+  m.add((lan2 ? '⏰ NHẮC LẦN 2 – ' : '⚠️ ') + 'LỊCH CA ' + moc[1] + ' (' + (moc[1] === 'C3' ? 'NGÀY' : 'ĐÊM') + ') ' + ngay.slice(8) + '/' + ngay.slice(5, 7) + ' CHƯA ĐỦ PHÂN CÔNG VỊ TRÍ', ['b', DO]);
+  m.line().add(thieu.length === CAU_SO_.length ? 'Chưa có lịch ca này trên hệ thống lịch trực.' : 'Còn thiếu người tại cầu: ' + thieu.map(pad2_).join(', '));
+  m.line().add('👉 Kíp trưởng cập nhật lịch trực trước ' + (moc[1] === 'C3' ? '07:30' : '19:30') + ', hoặc Trực Đội dán phân công vào app (Tiếp nhận YC → 📋 Phân công vị trí) để phiếu phụ trợ tự phân công: ', ['b']).add(appUrl_() + '#pc');
+  try { sendZalo_(m, CA2_()); } catch (e) { console.error('Nhắc lập lịch CA2: ' + e); }
 }

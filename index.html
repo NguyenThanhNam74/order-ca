@@ -252,6 +252,19 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
     </div>
   </div>
   <div id="staffArea" style="display:none">
+    <!-- v31: PHÂN CÔNG VỊ TRÍ TRONG CA – Trực Đội dán lịch đêm / sáng / lịch tay → phiếu tự phân công -->
+    <div class="card" style="padding:10px 12px;margin-bottom:10px">
+      <button type="button" class="btn btn-sm btn-ghost" style="width:100%" onclick="pcMo()">📋 Phân công vị trí trong ca (dán lịch đêm / sáng / lịch tay)</button>
+      <div id="pcBox" style="display:none;margin-top:10px">
+        <div class="hint">Dán nguyên đoạn phân công (copy từ Zalo / lịch tay). Mỗi người: <b>tên + số cầu</b>, VD <i>Xuân trường 17,18</i> · <i>Lại Nhật Hoàng cầu 21-27</i> (21-27 = cầu 21 đến 27). Dòng có giờ, VD <i>00:00–04:00:</i>, áp dụng cho các dòng phía sau. Trong khung giờ, phân công này được ưu tiên hơn lịch trực trên hệ thống.</div>
+        <div class="row" style="margin-top:6px"><div><label>Từ</label><input id="pcTu" type="datetime-local"></div><div><label>Đến</label><input id="pcDen" type="datetime-local"></div></div>
+        <label>Người nhập (Trực Đội)</label><input id="pcNguoi" placeholder="Họ tên Trực Đội">
+        <label>Đoạn phân công</label><textarea id="pcText" rows="7" placeholder="VD:&#10;Xuân trường 17,18&#10;Bùi đức 19,20&#10;00:00–04:00: Lại Nhật Hoàng cầu 21-27 · Lê Anh Tuấn cầu 28-33"></textarea>
+        <div class="row" style="margin-top:8px"><button type="button" class="btn btn-sm btn-ghost" onclick="pcGui(false)">👁 Xem trước</button><button type="button" class="btn btn-sm" onclick="pcGui(true)">💾 Lưu & áp dụng</button></div>
+        <div id="pcKq" style="margin-top:8px"></div>
+        <div style="margin-top:10px"><b>Đang áp dụng</b> <button type="button" class="btn btn-sm btn-ghost" style="flex:none;padding:2px 8px" onclick="pcDs()">↻</button><div id="pcDsBox" class="hint"></div></div>
+      </div>
+    </div>
     <div class="card" style="padding:10px 12px;margin-bottom:10px"><label>👷 Họ tên người tiếp nhận / thực hiện (lưu trên máy này)</label>
       <input id="nvName" placeholder="Họ và tên" onchange="ls(PKEY,Object.assign(ls(PKEY)||{},{nv:this.value.trim(),nvT:Date.now()}))">
       <div id="uqInfo" class="hint" style="margin-top:6px"></div></div>
@@ -1225,6 +1238,35 @@ function admCsv(){
 $("aP").addEventListener("keydown",e=>{ if(e.key==="Enter") admLogin(); });
 if(/^#admin\b/.test(location.hash)) setTimeout(openAdmin,0);
 window.addEventListener("hashchange",()=>{ if(/^#admin\b/.test(location.hash)) openAdmin(); });
+</script>
+<script>
+/* v31: Phân công vị trí trong ca (Trực Đội dán lịch) */
+const pcLocal=t=>{ const d=new Date(t); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
+function pcMacDinh(){ const n=new Date(), ph=n.getHours()*60+n.getMinutes(), d=new Date(n); if(ph<450) d.setHours(7,30,0,0); else if(ph<1170) d.setHours(19,30,0,0); else { d.setDate(d.getDate()+1); d.setHours(7,30,0,0); }
+  if(!$("pcTu").value) $("pcTu").value=pcLocal(n); if(!$("pcDen").value) $("pcDen").value=pcLocal(d); if(!$("pcNguoi").value) $("pcNguoi").value=(typeof $("nvName")!=="undefined"&&$("nvName").value)||""; }
+function pcMo(){ const b=$("pcBox"), mo=b.style.display==="none"; b.style.display=mo?"block":"none"; if(mo){ pcMacDinh(); pcDs(); } }
+const pcE=x=>String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function pcGui(luu){
+  const text=$("pcText").value.trim(); if(!text){ toast("Dán đoạn phân công trước.","#c62828"); return; }
+  if(luu&&!$("pcNguoi").value.trim()){ toast("Nhập tên Trực Đội.","#c62828"); return $("pcNguoi").focus(); }
+  $("pcKq").innerHTML="⏳ Đang xử lý…";
+  const r=await api({action:luu?"pcLuu":"pcXem",k:stKey(),text,tu:$("pcTu").value?new Date($("pcTu").value).toISOString():"",den:$("pcDen").value?new Date($("pcDen").value).toISOString():"",nguoi:$("pcNguoi").value.trim()}).catch(()=>({ok:false,error:"Không kết nối được máy chủ"}));
+  if(r.error==="NO_STAFF") return staffOut(r.msg);
+  if(!r.ok){ $("pcKq").innerHTML=`<div class="hint" style="color:#c62828">⚠️ ${pcE(r.error)}</div>`; return; }
+  $("pcKq").innerHTML=(luu?`<div style="color:#2e7d32;font-weight:700">✅ Đã lưu – phiếu trong khung giờ tự phân công theo bảng dưới.</div>`:`<div class="hint">Xem trước (chưa lưu):</div>`)+
+    `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:4px">${r.ds.map(x=>`<tr><td style="padding:3px 4px;border-bottom:1px solid #eee"><b>${pcE(x.ten)}</b></td><td style="padding:3px 4px;border-bottom:1px solid #eee">cầu ${pcE(x.cau.join(", "))}</td><td style="padding:3px 4px;border-bottom:1px solid #eee;white-space:nowrap;color:#666">${pcE(x.tu)} → ${pcE(x.den)}</td></tr>`).join("")}</table>`+
+    (r.loi&&r.loi.length?`<div class="hint" style="color:#c62828">Không đọc được: ${r.loi.map(pcE).join("<br>")}</div>`:"")+
+    (r.thieu&&r.thieu.length?`<div class="hint" style="color:#e65100">Chưa có người: cầu ${pcE(r.thieu.join(", "))}</div>`:"");
+  if(luu) pcDs();
+}
+async function pcDs(){
+  const r=await api({action:"pcDs",k:stKey()}).catch(()=>({ok:false})); if(!r.ok){ $("pcDsBox").textContent="—"; return; }
+  if(!r.ds.length){ $("pcDsBox").textContent="Chưa có phân công tay đang hiệu lực (đang dùng lịch trực trên hệ thống)."; return; }
+  const nhom={}; r.ds.forEach(x=>(nhom[x.id]=nhom[x.id]||[]).push(x));
+  $("pcDsBox").innerHTML=Object.keys(nhom).map(id=>{ const g=nhom[id]; return `<div style="margin:6px 0;padding:6px;border:1px solid #e3e8ef;border-radius:8px">${pcE(g[0].tu)} → ${pcE(g[0].den)}${g[0].nguoi?" · "+pcE(g[0].nguoi):""} <button type="button" class="btn btn-sm btn-ghost" style="flex:none;padding:1px 8px;color:#c62828" onclick="pcXoa('${pcE(id)}')">Xóa</button><br>${g.map(x=>pcE(x.ten)+" "+pcE(x.cau)).join(" · ")}</div>`; }).join("");
+}
+async function pcXoa(id){ if(!confirm("Xóa bản phân công này? Phiếu sẽ quay về phân công theo lịch trực trên hệ thống.")) return; await api({action:"pcXoa",k:stKey(),id}).catch(()=>{}); pcDs(); }
+if(/^#pc\b/.test(location.hash)) setTimeout(()=>{ openStaffTab(); if(stKey()){ $("pcBox").style.display="none"; pcMo(); } },300);
 </script>
 </body>
 </html>
