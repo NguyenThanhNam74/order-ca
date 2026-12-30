@@ -1279,10 +1279,16 @@ async function pcGui(luu){
 async function pcDs(){
   const r=await api({action:"pcDs",k:stKey()}).catch(()=>({ok:false})); if(!r.ok){ $("pcDsBox").textContent="—"; return; }
   if(!r.ds.length){ $("pcDsBox").textContent="Chưa có phân công tay đang hiệu lực (đang dùng lịch trực trên hệ thống)."; return; }
-  const nhom={}; r.ds.forEach(x=>(nhom[x.id]=nhom[x.id]||[]).push(x));
-  $("pcDsBox").innerHTML=Object.keys(nhom).map(id=>{ const g=nhom[id]; return `<div style="margin:6px 0;padding:6px;border:1px solid #e3e8ef;border-radius:8px">${pcE(g[0].tu)} → ${pcE(g[0].den)}${g[0].nguoi?" · "+pcE(g[0].nguoi):""} <button type="button" class="btn btn-sm btn-ghost" style="flex:none;padding:1px 8px;color:#c62828" onclick="pcXoa('${pcE(id)}')">Xóa</button><br>${g.map(x=>pcE(x.ten)+" "+pcE(x.cau)).join(" · ")}</div>`; }).join("");
+  const nhom={}; r.ds.forEach(x=>(nhom[x.id]=nhom[x.id]||[]).push(x)); pcBan=nhom;
+  $("pcDsBox").innerHTML=Object.keys(nhom).map(id=>{ const g=nhom[id]; return `<div style="margin:6px 0;padding:6px;border:1px solid #e3e8ef;border-radius:8px">${pcE(g[0].tu)} → ${pcE(g[0].den)}${g[0].nguoi?" · "+pcE(g[0].nguoi):""} <button type="button" class="btn btn-sm btn-ghost" style="flex:none;padding:1px 8px" onclick="pcSua('${pcE(id)}')">✏️ Sửa</button> <button type="button" class="btn btn-sm btn-ghost" style="flex:none;padding:1px 8px;color:#c62828" onclick="pcXoa('${pcE(id)}')">🗑 Xóa</button><br>${g.map(x=>pcE(x.ten)+" "+pcE(x.cau)).join(" · ")}</div>`; }).join("");
 }
-async function pcXoa(id){ if(!confirm("Xóa bản phân công này? Phiếu sẽ quay về phân công theo lịch trực trên hệ thống.")) return; const r=await apiUQ({action:"pcXoa",k:stKey(),id}); if(r.ok) toast("Đã xóa bản phân công.","#2e7d32"); pcDs(); }
+let pcBan={};
+/* v32c: Sửa = nạp lại bản đã dán vào ô, sửa rồi Lưu → bản mới thay bản cũ (cùng khung giờ) */
+function pcSua(id){ const g=pcBan[id]; if(!g) return; const goc=(g.find(x=>x.goc)||{}).goc||g.map(x=>x.ten+" "+x.cau).join("\n");
+  $("pcText").value=goc; $("pcTu").value=pcLocal(Date.now()); if(g[0].denMs) $("pcDen").value=pcLocal(g[0].denMs);
+  $("pcKq").innerHTML='<div class="hint">✏️ Đang sửa bản phân công cũ – sửa xong bấm <b>Lưu & áp dụng</b>, bản mới sẽ thay bản cũ. Phiếu đã phân công trước đó giữ nguyên.</div>';
+  $("pcText").scrollIntoView({behavior:"smooth",block:"center"}); $("pcText").focus(); }
+async function pcXoa(id){ if(!confirm("Xóa bản phân công này?\nPhiếu mới sẽ phân theo lịch trực trên hệ thống (API ca-noibai.org). Phiếu đã phân công giữ nguyên.")) return; const r=await apiUQ({action:"pcXoa",k:stKey(),id}); if(r.ok) toast("Đã xóa bản phân công.","#2e7d32"); pcDs(); }
 if(/^#pc\b/.test(location.hash)) setTimeout(()=>{ openStaffTab(); if(stKey()){ $("pcBox").style.display="none"; pcMo(); } },300);
 </script>
 <script>

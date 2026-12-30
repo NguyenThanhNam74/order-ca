@@ -3084,11 +3084,24 @@ function caPhieu_(r) {
 function timNVViTri_(r) {
   const cau = +r[C['Cầu']] === VT_12B ? 12 : +r[C['Cầu']];
   const g0 = khungGio_(r, ngayPhieu_(r)), tPh = g0 ? g0.tu : Date.now();
-  const tay = (+r[C['Cầu']] === VT_12B && pcTim_(VT_12B, tPh)) || pcTim_(cau, tPh); if (tay) return tay;   // ƯU TIÊN 1: lịch dán vào app; ƯU TIÊN 2: API ca-noibai.org                          // v31: phân công tay (Trực Đội dán) được ưu tiên trong khung giờ
+  const tay = (+r[C['Cầu']] === VT_12B && pcTim_(VT_12B, tPh)) || pcTim_(cau, tPh); if (tay) return tay;   // ƯU TIÊN 1: lịch dán vào app (v31)
+  const api = timNVApi_(r, cau); if (api) return api;                         // ƯU TIÊN 2: API lịch trực
+  return timBanGiao_(cau, tPh);                                              // v32c: khoảng trống 07:30 / 19:30 – tạm theo lịch dán của ca trước
+}
+function timNVApi_(r, cau) {
   if (!P_('LICH_TRUC_KEY')) return null;
   const k = caPhieu_(r), ds = (lichTrucMap_()[k.ngay + '|' + k.ca] || []);   // v30: 12B → NV trực cầu 12
   const nv = ds.find(x => x.cau[0] === cau) || ds.find(x => x.cau.indexOf(cau) >= 0);
   return nv ? { ten: nv.ten, vt: nv.vt, ca: k.ca, ngay: k.ngay } : null;
+}
+/** v32c – Khoảng trống giao ca: lịch dán của ca trước vừa hết hạn (≤ BAN_GIAO_PHUT, mặc định 30'), ca mới chưa có lịch dán & API
+ *  → tạm phân theo lịch ca trước, ghi rõ "ca trước – bàn giao". Đặt BAN_GIAO_PHUT = 0 để tắt. */
+function timBanGiao_(cau, t) {
+  const bg = (+(P_('BAN_GIAO_PHUT') || 30)) * 60e3; if (!(bg > 0)) return null;
+  const ds = pcTay_(); if (ds.some(x => t >= x.tu && t < x.den)) return null;      // ca mới đã có lịch dán → không dùng lịch cũ
+  if (!ds.some(x => x.den <= t && t < x.den + bg && Date.now() >= x.den)) return null;     // chỉ khi đã tới giờ giao ca (trước đó chờ lịch ca mới)
+  const g = pcTim_(cau, t - bg); if (!g) return null;
+  g.ca = g.ca + ' – ca trước, bàn giao'; g.banGiao = true; return g;
 }
 function datTuTN_(r) {
   if (String(P_('TU_TIEP_NHAN') || '1') === '0') return;
@@ -3121,11 +3134,11 @@ function xemLichTruc() {
  * LỚP 3 – Trực Đội dán lịch đêm / sáng / lịch tay vào app (tab Tiếp nhận YC → 📋 Phân công vị trí trong ca, link #pc):
  *   sheet PHAN_CONG_TAY lưu tên, cầu, khung giờ; trong khung giờ đó được ưu tiên hơn API.
  */
-const PC_SHEET = 'PHAN_CONG_TAY', PC_HEADERS = ['ID', 'Nhập lúc', 'Người nhập', 'Từ', 'Đến', 'Ca', 'Tên', 'Cầu', 'Nguyên văn', 'Hiệu lực', 'Đ/S', 'Hỗ trợ'];
+const PC_SHEET = 'PHAN_CONG_TAY', PC_HEADERS = ['ID', 'Nhập lúc', 'Người nhập', 'Từ', 'Đến', 'Ca', 'Tên', 'Cầu', 'Nguyên văn', 'Hiệu lực', 'Đ/S', 'Hỗ trợ', 'Bản gốc'];
 function pcSheet_() {
   const ss = getSheet_().getParent(); let sh = ss.getSheetByName(PC_SHEET);
   if (!sh) { sh = ss.insertSheet(PC_SHEET); sh.appendRow(PC_HEADERS); sh.setFrozenRows(1); }
-  else if (sh.getRange(1, 12).getValue() !== 'Hỗ trợ') sh.getRange(1, 11, 1, 2).setValues([['Đ/S', 'Hỗ trợ']]);   // v32/v32b
+  else if (sh.getRange(1, 13).getValue() !== 'Bản gốc') sh.getRange(1, 11, 1, 3).setValues([['Đ/S', 'Hỗ trợ', 'Bản gốc']]);   // v32/v32b/v32c
   return sh;
 }
 const CAU_SO_ = CAU_T2.filter(c => c !== VT_12B);
@@ -3195,9 +3208,9 @@ function pcLuu_(d) {
     const sh = pcSheet_(), n = sh.getLastRow() - 1, tuMin = Math.min.apply(null, p.ds.map(x => x.tu)), denMax = Math.max.apply(null, p.ds.map(x => x.den));
     if (n > 0) { const v = sh.getRange(2, 1, n, PC_HEADERS.length).getValues();      // bản mới thay bản cũ trùng khung giờ
       v.forEach((r, i) => { if (r[9] === 'Có' && new Date(r[3]).getTime() < denMax && new Date(r[4]).getTime() > tuMin) sh.getRange(i + 2, 10).setValue('Thay bởi bản ' + hmd_(Date.now())); }); }
-    const id = 'PC' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss'), ca = (h => h >= GIAO_CA[0] && h < GIAO_CA[1] ? 'C3' : 'C4')(new Date(tuMin).getHours() * 60 + new Date(tuMin).getMinutes());
-    sh.getRange(sh.getLastRow() + 1, 1, p.ds.length, PC_HEADERS.length).setValues(p.ds.map(x =>
-      [id, new Date(), String(d.nguoi || '').trim(), new Date(x.tu), new Date(x.den), ca, x.ten, x.cau.map(pad2_).join(','), x.nv, 'Có', x.ds || '', (x.hoTro || []).map(pad2_).join(',')]));
+    const id = 'PC' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Utilities.getUuid().slice(0, 4), ca = (h => h >= GIAO_CA[0] && h < GIAO_CA[1] ? 'C3' : 'C4')(new Date(tuMin).getHours() * 60 + new Date(tuMin).getMinutes());
+    sh.getRange(sh.getLastRow() + 1, 1, p.ds.length, PC_HEADERS.length).setValues(p.ds.map((x, i) =>
+      [id, new Date(), String(d.nguoi || '').trim(), new Date(x.tu), new Date(x.den), ca, x.ten, x.cau.map(pad2_).join(','), x.nv, 'Có', x.ds || '', (x.hoTro || []).map(pad2_).join(','), i === 0 ? String(d.text || '').slice(0, 45000) : '']));   // v32c: bản gốc để Sửa
     CacheService.getScriptCache().remove('PC_TAY');
     const m = new ZMsg_(); m.add('📋 ĐÃ CẬP NHẬT PHÂN CÔNG VỊ TRÍ ' + hmd_(tuMin) + ' → ' + hmd_(denMax), ['b']).add(d.nguoi ? ' (' + d.nguoi + ')' : '');
     m.line().add(p.ds.map(x => x.ten + (x.ds ? ' (' + x.ds + ')' : '') + ' ' + x.cau.map(pad2_).join(',')).join(' · '));
@@ -3214,7 +3227,7 @@ function pcTay_() {
   const now = Date.now(), from = Math.max(2, sh.getLastRow() - 600);
   const ds = sh.getRange(from, 1, sh.getLastRow() - from + 1, PC_HEADERS.length).getValues()
     .filter(r => r[9] === 'Có' && new Date(r[4]).getTime() > now - 12 * 3600e3)
-    .map(r => ({ id: r[0], tu: new Date(r[3]).getTime(), den: new Date(r[4]).getTime(), ca: r[5], ten: r[6], cau: String(r[7]).split(',').map(x => /12B/i.test(x) ? VT_12B : +x), nv: r[8], nguoi: r[2], ds: r[10] || '', hoTro: String(r[11] || '').split(',').filter(Boolean).map(x => +x) }));
+    .map(r => ({ id: r[0], tu: new Date(r[3]).getTime(), den: new Date(r[4]).getTime(), ca: r[5], ten: r[6], cau: String(r[7]).split(',').map(x => /12B/i.test(x) ? VT_12B : +x), nv: r[8], nguoi: r[2], ds: r[10] || '', hoTro: String(r[11] || '').split(',').filter(Boolean).map(x => +x), goc: r[12] || '' }));
   try { c.put('PC_TAY', JSON.stringify(ds), 300); } catch (e) { }
   return ds;
 }
@@ -3235,7 +3248,8 @@ function pcTim_(cau, t) {
   const x = d || s, tag = d ? 'Đ' : 'S';
   return x ? { ten: x.ten + ' (' + tag + ')', vt: x.nv, ca: x.ca, ngay, nguon: 'tay' } : null;
 }
-function pcDs_() { return { ok: true, ds: pcTay_().filter(x => x.den > Date.now()).map(x => ({ id: x.id, ten: x.ten + (x.ds ? ' (' + x.ds + ')' : ''), cau: x.cau.map(pad2_).join(','), tu: hmd_(x.tu), den: hmd_(x.den), nguoi: x.nguoi })) }; }
+function pcDs_() { const all = pcTay_(); return { ok: true, ds: all.filter(x => x.den > Date.now()).map(x => ({ id: x.id, ten: x.ten + (x.ds ? ' (' + x.ds + ')' : ''), cau: x.cau.map(pad2_).join(','), tu: hmd_(x.tu), den: hmd_(x.den), denMs: x.den, nguoi: x.nguoi,
+  goc: (all.find(y => y.id === x.id && y.goc) || {}).goc || '' })) }; }
 function pcXoa_(d) {
   const sh = pcSheet_(), n = sh.getLastRow() - 1; if (n < 1) return { ok: true };
   const v = sh.getRange(2, 1, n, 1).getValues(); let k = 0;
