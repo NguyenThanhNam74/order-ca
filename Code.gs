@@ -187,9 +187,12 @@ function handle_(d) {
   if (/^admin/.test(d.action || '')) return admin_(d);                 // v27: trang quản trị (#admin) – tài khoản + mật khẩu
   switch (d.action) {
     case 'pcXem': return pcXem_(d);
-    case 'pcLuu': return pcLuu_(d);
+    case 'pcLuu': case 'pcXoa': {                                   // v32b: lưu / xóa phân công phải có PIN ủy quyền (như Hủy phiếu)
+      const a = xacThucUQ_(d); if (!a.ok) return a;
+      d.nguoi = a.ten;
+      return Object.assign(d.action === 'pcLuu' ? pcLuu_(d) : pcXoa_(d), a.tok ? { uqTok: a.tok, uqTen: a.ten } : {});
+    }
     case 'pcDs':  return pcDs_();
-    case 'pcXoa': return pcXoa_(d);
     case 'scan':    return scanCard_(d.anhThe);
     case 'danhMuc': return { ok: true, dien: TB_DANH_MUC.dien, khi: TB_DANH_MUC.khi };
     case 'mine':    return listOrders_(r => cids_(r[C['Client ID']]).some(x => (d.clientIds || []).indexOf(x) >= 0), 30);   // gồm cả phiếu tự tạo khi ACDM đổi vị trí
@@ -831,7 +834,9 @@ function confirm_(id, nv, status, thucTe, lyDo, phanCong, opts) {
     if (status === 'Đã tiếp nhận') {
       m.line().add('❌ Link HỦY phiếu (Trực Đội / người yêu cầu hủy ngay; người khác khai báo thẻ + lý do): ' + huyLink_(id));
       if (!opts.auto) sendZalo_(m, CA2A_() || undefined);                // v29: tự tiếp nhận → tin phiếu ở CA2A đã ghi rõ, không gửi thêm                                // Trực Đội vừa thao tác → chỉ báo nhóm tiếp nhận (CA2A, hoặc CA2 khi chưa tách)
-      guiCA2_(msgCA2_(r, '✅ PHÂN CÔNG CẤP DỊCH VỤ', [[opts.auto ? 'Tiếp nhận: tự động theo ' + (/^phân công tay/.test(opts.auto) ? opts.auto : 'lịch trực ' + opts.auto) : 'Trực Đội tiếp nhận: ' + (nv || '')], ['👷 NV thực hiện: ' + (phanCong || r[C['NV được phân công']] || '(Trực Đội phân công trực tiếp)'), ['b']]], true));
+      guiCA2_(msgCA2_(r, '✅ PHÂN CÔNG CẤP DỊCH VỤ', [[opts.auto ? 'Tiếp nhận: tự động theo ' + (/^phân công tay/.test(opts.auto) ? opts.auto : 'lịch trực ' + opts.auto) : 'Trực Đội tiếp nhận: ' + (nv || '')], (x => { const m2 = String(x).match(/^(.+?) \(Đ\) \/ (.+?) \(S\)$/);                     // v32: khoảng giao Đêm/Sáng → ghi rõ 2 người
+        return m2 ? ['👷 NV thực hiện (cầu ' + pad2_(r[C['Cầu']]) + '): ' + m2[1] + ' – trực Đêm (Đ) / ' + m2[2] + ' – trực Sáng (S). Khoảng giao ca Đ/S: người đang trực tại cầu thực hiện, 2 NV phối hợp bàn giao.', ['b']]
+                  : ['👷 NV thực hiện: ' + x, ['b']]; })(phanCong || r[C['NV được phân công']] || '(Trực Đội phân công trực tiếp)')], true));
     } else {
       sendNoiBo_(m);                                                     // CA2A (hoặc CA2 + Trực Đội khi chưa tách)
       if (r[C['Trạng thái']] === 'Đã tiếp nhận' && status !== 'Hoàn thành')   // phiếu đã giao NV → CA2 phải biết để dừng
@@ -923,6 +928,9 @@ function chatIds_(k) { return String(P_(k) || '').split(/[,;\s]+/).filter(String
 const CA2A_ = () => String(P_('ZALO_CHAT_ID_CA2A') || '').trim();
 const CA6_ = () => String(P_('ZALO_CHAT_ID_CA6') || '').trim();
 /** v28j – tin PHIẾU TỒN / CHƯA HOÀN THÀNH (📝, ⛔ quá giờ chưa xác nhận, ⏰ chờ tiếp nhận quá giờ, 🗂 tự đóng) gửi nhóm CA6 để rà soát; chưa khai báo CA6 → như cũ (CA2A) */
+/** v31a: danh sách phiếu tồn lúc giao ca KHÔNG gửi CA6 nữa (đã có báo cáo 9h00). Bật lại: Script Property DS_TON_CA6 = 1 */
+const tonCA6_ = () => String(P_('DS_TON_CA6') || '0') === '1';
+function guiTon_(m) { if (tonCA6_()) return guiRaSoat_(m); console.log('Bỏ gửi danh sách phiếu tồn (DS_TON_CA6 tắt)'); return false; }
 function guiRaSoat_(m) { if (CA6_()) { try { return sendZalo_(m, CA6_()); } catch (e) { console.error('CA6: ' + e); } } return sendNoiBo_(m); }   // v28i: nhóm CA6 nhận bản tin giao ca phụ trợ (07:30 / 19:30) – gửi bằng BOT CA6
 /** Mã nhóm CA2 – Điều hành khai thác. Thuộc tính cũ ZALO_CHAT_ID_CA4 (tên nhóm trước 28/12/2026) tự chuyển sang ZALO_CHAT_ID_CA2 một lần */
 function CA2_() {
@@ -2411,7 +2419,7 @@ function kiemTraLo_(now, epMoc) {
     quaGioCho.forEach(r => { const g = khungGio_(r, ngayPhieu_(r)); q.line().add('• ' + r[0] + ' ' + cbTA_(r) + ' (' + pad2_(r[C['Cầu']]) + ')' + (g ? ' – hết giờ cấp ' + hm(g.den) + ' ' + Utilities.formatDate(new Date(g.den), TZ, 'dd/MM') : ' – gửi lúc ' + hm(r[1]) + ' ' + fmtD_(r[1]).slice(0, 5) + ', không ghi giờ cấp')); });
     q.line().add('Không tiếp nhận các phiếu này. Đối chiếu ERP: có cấp → Hoàn thành (ghi thực tế); không cấp → Không thực hiện (ghi lý do). Xử lý hàng loạt:', ['b']);
     for (let k = 0; k < quaGioCho.length; k += 15) q.line().add('🧰 ').add(appUrl_() + '#xl=' + quaGioCho.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
-    guiRaSoat_(q);
+    guiTon_(q);
   }
   if (!ca.length && !henDs.length) return;
   const henTxt = henDs.length ? ' ⏳ ' + henDs.length + ' phiếu báo sớm đang hẹn báo (sớm nhất ' + hm(Math.min.apply(null, henDs.map(r => hd[r[0]].hen))) + ') – BOT tự chuyển khi đến giờ.' : '';
@@ -2507,7 +2515,7 @@ function xacThucUQ_(d) {
     if (!d.uqPin) return { ok: false, error: 'UQ', msg: 'Phiên xác thực đã hết hạn – nhập lại PIN.' };
   }
   const ten = String(d.uqTen || '').trim(), kKhoa = 'uqSai_' + tenChuan_(ten);
-  if (!ten || !d.uqPin) return { ok: false, error: 'UQ', msg: 'Hủy phiếu / Báo ảo chỉ dành cho Trực Đội hoặc người được ủy quyền – chọn tên và nhập PIN.' };
+  if (!ten || !d.uqPin) return { ok: false, error: 'UQ', msg: 'Hủy phiếu / Báo ảo / Lưu – xóa phân công chỉ dành cho Trực Đội hoặc người được ủy quyền – chọn tên và nhập PIN.' };
   const sai = +(cache.get(kKhoa) || 0);
   if (sai >= UQ_SAI_TOI_DA) return { ok: false, error: 'UQ_KHOA', msg: 'Sai PIN quá ' + UQ_SAI_TOI_DA + ' lần – tên "' + ten + '" bị khóa 15 phút.' };
   const nguoi = dsUyQuyen_().find(x => tenChuan_(x.ten) === tenChuan_(ten));
@@ -2668,7 +2676,7 @@ function xuLyPhieuCu_(apDung, giaoCa) {
       x.line().add('Đã cấp: bấm 🏁 Hoàn thành, ghi giờ thực tế. Không cấp: HỦY PHIẾU (cần PIN).');
       msgs.push(x);
     }
-    msgs.forEach((x, i) => (i === 0 && B.length) ? sendNoiBo_(x) : guiRaSoat_(x));   // v28j: phiếu tồn → CA6 rà soát; phiếu đang đến giờ vẫn ở CA2A
+    msgs.forEach((x, i) => (i === 0 && B.length) ? sendNoiBo_(x) : guiTon_(x));   // v31a: phần phiếu tồn tắt mặc định   // v28j: phiếu tồn → CA6 rà soát; phiếu đang đến giờ vẫn ở CA2A
     console.log('Đã áp dụng và gửi ' + msgs.length + ' tin vào nhóm Đội CA.');
   } finally { lock.releaseLock(); }
 }
@@ -2714,7 +2722,7 @@ function guiChuaHoanThanh_(now) {
   xl.line().add('Mở link → tích chọn → 🏁 Hoàn thành (phiếu đã cấp) hoặc ⛔ Không thực hiện (phiếu không cấp, nhập PIN 1 lần).');
   for (let k = 0; k < ds.length; k += 15) xl.line().add('👉 ' + (ds.length > 15 ? 'Nhóm ' + (k / 15 + 1) + ': ' : '')).add(appUrl_() + '#xl=' + ds.slice(k, k + 15).map(r => r[0]).join(',') + '&nv=' + staffKey_());
   msgs.push(xl);
-  msgs.forEach(x => guiRaSoat_(x));                                   // v28j: danh sách phiếu chưa hoàn thành → CA6
+  msgs.forEach(x => guiTon_(x));                                   // v28j: danh sách phiếu chưa hoàn thành → CA6
 }
 
 
@@ -2750,7 +2758,7 @@ function admin_(d) {
     cache.remove('adSai');
     const tok = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
     cache.put('adTok_' + tok, ver, AD_PHIEN_GIAY);
-    return { ok: true, tok: tok, user: P_('ADMIN_USER') || 'admin', hetHan: AD_PHIEN_GIAY };
+    return { ok: true, tok: tok, user: P_('ADMIN_USER') || 'admin', hetHan: AD_PHIEN_GIAY, nv: staffKey_() };   // v32: đăng nhập Quản trị → máy mở luôn chức năng Tiếp nhận YC
   }
   if (!d.tok || cache.get('adTok_' + d.tok) !== ver) return { ok: false, error: 'ADMIN_HET', msg: 'Phiên quản trị đã hết hạn – đăng nhập lại.' };
   if (d.action === 'adminLogout') { cache.remove('adTok_' + d.tok); return { ok: true }; }
@@ -3076,7 +3084,7 @@ function caPhieu_(r) {
 function timNVViTri_(r) {
   const cau = +r[C['Cầu']] === VT_12B ? 12 : +r[C['Cầu']];
   const g0 = khungGio_(r, ngayPhieu_(r)), tPh = g0 ? g0.tu : Date.now();
-  const tay = pcTim_(cau, tPh); if (tay) return tay;                          // v31: phân công tay (Trực Đội dán) được ưu tiên trong khung giờ
+  const tay = (+r[C['Cầu']] === VT_12B && pcTim_(VT_12B, tPh)) || pcTim_(cau, tPh); if (tay) return tay;   // ƯU TIÊN 1: lịch dán vào app; ƯU TIÊN 2: API ca-noibai.org                          // v31: phân công tay (Trực Đội dán) được ưu tiên trong khung giờ
   if (!P_('LICH_TRUC_KEY')) return null;
   const k = caPhieu_(r), ds = (lichTrucMap_()[k.ngay + '|' + k.ca] || []);   // v30: 12B → NV trực cầu 12
   const nv = ds.find(x => x.cau[0] === cau) || ds.find(x => x.cau.indexOf(cau) >= 0);
@@ -3113,42 +3121,57 @@ function xemLichTruc() {
  * LỚP 3 – Trực Đội dán lịch đêm / sáng / lịch tay vào app (tab Tiếp nhận YC → 📋 Phân công vị trí trong ca, link #pc):
  *   sheet PHAN_CONG_TAY lưu tên, cầu, khung giờ; trong khung giờ đó được ưu tiên hơn API.
  */
-const PC_SHEET = 'PHAN_CONG_TAY', PC_HEADERS = ['ID', 'Nhập lúc', 'Người nhập', 'Từ', 'Đến', 'Ca', 'Tên', 'Cầu', 'Nguyên văn', 'Hiệu lực'];
+const PC_SHEET = 'PHAN_CONG_TAY', PC_HEADERS = ['ID', 'Nhập lúc', 'Người nhập', 'Từ', 'Đến', 'Ca', 'Tên', 'Cầu', 'Nguyên văn', 'Hiệu lực', 'Đ/S', 'Hỗ trợ'];
 function pcSheet_() {
   const ss = getSheet_().getParent(); let sh = ss.getSheetByName(PC_SHEET);
   if (!sh) { sh = ss.insertSheet(PC_SHEET); sh.appendRow(PC_HEADERS); sh.setFrozenRows(1); }
+  else if (sh.getRange(1, 12).getValue() !== 'Hỗ trợ') sh.getRange(1, 11, 1, 2).setValues([['Đ/S', 'Hỗ trợ']]);   // v32/v32b
   return sh;
 }
 const CAU_SO_ = CAU_T2.filter(c => c !== VT_12B);
 /** Đọc đoạn phân công dán từ Zalo / lịch tay. Mỗi người: "Tên … số cầu"; "14-20" = dải cầu 14→20; dòng có "00:00–04:00" đổi khung giờ cho các dòng sau. */
 function pcPhanTich_(text, tu, den) {
-  const out = [], loi = []; let khTu = tu, khDen = den;
+  const out = [], loi = []; let khTu = tu, khDen = den, cheDo = '';   // v32: cheDo = 'Đ' (trực đêm) | 'S' (trực sáng) | ''
   const gioMs = (h, m, ref) => { const d = new Date(ref); d.setHours(+h, +(m || 0), 0, 0); let t = d.getTime(); if (t < tu - 3600e3) t += 86400e3; return t; };
   String(text || '').split(/\r?\n/).forEach(raw => {
     let line = raw.replace(/^[\s\-•·*▪✅👉🔹🔸+]+/u, '').trim(); if (!line) return;
-    if (/^(ghi chú|lưu ý|note|chú ý)/i.test(line)) return;                                   // dòng ghi chú: bỏ qua
-    line = line.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, ' ');                                // bỏ ngày dd/mm/yyyy
+    if (/^(ghi chú|lưu ý|note|chú ý|lịch|bảng|phân công|phân lịch|danh sách)/i.test(line) && !/^(lịch|phân công)\s*(đêm|sáng|đ|s)\s*[:\-–]/i.test(line)) return;   // tiêu đề, ghi chú: bỏ qua
+    const td = line.match(/^(?:\*|#|ca\s*)?\s*(trực\s*)?(đêm|dem|sáng|sang|đ|s)\s*(?:\(.*?\))?\s*[:\-–]?\s*/i);     // tiêu đề / tiền tố "ĐÊM:", "Sáng –", "Đ:", "S:"
+    if (td && (/^(đêm|dem|sáng|sang)$/i.test(td[2]) || /[:\-–]/.test(td[0]))) {
+      cheDo = /^(đ|đêm|dem)$/i.test(td[2]) ? 'Đ' : 'S'; line = line.slice(td[0].length).trim(); if (!line) return;
+    }                                   // dòng ghi chú: bỏ qua
+    line = line.replace(/\b(?:[0-2]?\d|3[01])\/(?:0?[1-9]|1[0-2])\/(?:19|20)\d{2}\b/g, ' ');   // v32a: chỉ bỏ ngày đủ dd/mm/yyyy – '20/21/22' là số cầu                                // bỏ ngày dd/mm/yyyy
     if (/(phân công|lịch|ngày|đêm|sáng|tối|\bca\b|kíp)/i.test(line) && !/(cầu|vị trí|\bvt\b)\s*\d/i.test(line)) line = line.replace(/\b\d{1,2}\/\d{1,2}\b/g, ' ');   // tiêu đề "ca đêm 30/12" 
     const tm = line.match(/(\d{1,2})\s*[:hg.]\s*(\d{2})?\s*(?:-|–|—|đến|den|→|>)\s*(\d{1,2})\s*[:hg.]?\s*(\d{2})?/i);
     if (tm && +tm[1] < 24 && +tm[3] < 24) {
       khTu = gioMs(tm[1], tm[2], tu); khDen = gioMs(tm[3], tm[4], khTu); if (khDen <= khTu) khDen += 86400e3;
       line = line.replace(tm[0], ' ').replace(/^[\s:,.·|\-]+/, '');
     }
+    let hoTro = [];                                                  // v32b: "16(hỗ trợ 02-19)" → chính cầu 16, hỗ trợ 02→19 (chỉ dùng khi cầu đó không có người chính)
+    line = line.replace(/\(\s*(?:hỗ trợ|ho tro|hỗ trợ cầu|ht)\s*([^)]*)\)/i, (x, g) => {
+      String(g).replace(/(\d{1,2})\s*[\-–]\s*(\d{1,2})/g, (y, a, b) => { CAU_SO_.forEach(c => { if (c >= +a && c <= +b && hoTro.indexOf(c) < 0) hoTro.push(c); }); return ' '; })
+        .replace(/\d{1,2}/g, n => { if (CAU_SO_.indexOf(+n) >= 0 && hoTro.indexOf(+n) < 0) hoTro.push(+n); return ''; });
+      return ' ';
+    }).replace(/^\s*\d{1,2}\s*[.)]\s*(?=[A-Za-zÀ-ỹĐđ])/, '');        // bỏ số thứ tự "1." "2)"
     const re = /([^\d\n·|;,:()\[\]]*?[A-Za-zÀ-ỹĐđ][^\d\n·|;,:()\[\]]*?)\s*[:\-–(]?\s*((?:\d{1,2}\s*[AaBb]?\s*(?:[,;\/&+\-–]|và|\s)\s*)*\d{1,2}\s*[AaBb]?)(?![\d:hg])/g;
     let m, co = false;
     while ((m = re.exec(line))) {
       const ten = m[1].replace(/(^|\s)(cầu|cau|trực|truc|vị trí|vi tri|vt|từ|tu|đến|den|ca|kíp|kip|c[1-4]|k[1-3]|và)(?=\s|$)/gi, ' ').replace(/[^A-Za-zÀ-ỹĐđ\s]/g, ' ')
         .replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).map(w => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1)).join(' ');
-      if (!ten || ten.length < 3) continue;
+      if (!ten || ten.length < 2) continue;
       const cau = [], them = n => { if (cau.indexOf(n) < 0) cau.push(n); };
       const conLai = m[2].replace(/(\d{1,2})\s*[\-–]\s*(\d{1,2})(?!\s*[AaBb])/g, (x, a, b) => { a = +a; b = +b; if (b > a) { CAU_SO_.forEach(c => { if (c >= a && c <= b) them(c); }); return ' '; } return ' ' + a + ' ' + b + ' '; });
       conLai.replace(/(\d{1,2})\s*([AaBb])?/g, (x, a, ab) => { a = +a; if (a === 12 && /b/i.test(ab || '')) them(VT_12B); else if (CAU_SO_.indexOf(a) >= 0) them(a); return ''; });
-      if (!cau.length) { loi.push(raw.trim() + ' → không có số cầu T2'); co = true; continue; }
-      out.push({ ten, cau, tu: khTu, den: khDen, nv: raw.trim() }); co = true;
+      if (!cau.length) { loi.push(raw.trim() + (/\b4[3-9]\b|T1/.test(m[2] + line) ? ' → cầu T1 – app phụ trợ chỉ áp dụng T2, bỏ qua' : ' → không có số cầu T2')); co = true; continue; }
+      let ds = cheDo; const hau = line.slice(m.index + m[0].length).match(/^\s*\(?\s*(đêm|đ|sáng|s)\s*\)?(?![A-Za-zÀ-ỹ])/i);   // hậu tố "(Đ)" / "(S)" sau số cầu
+      const tenTag = ten.match(/\s(Đ|S|Đêm|Sáng)$/); let tenX = ten;
+      if (tenTag) { ds = /^Đ/.test(tenTag[1]) ? 'Đ' : 'S'; tenX = ten.slice(0, -tenTag[0].length); }
+      if (hau) ds = /^đ/i.test(hau[1]) ? 'Đ' : 'S';
+      out.push({ ten: tenX, cau, tu: khTu, den: khDen, nv: raw.trim(), ds, hoTro: hoTro.filter(c => cau.indexOf(c) < 0) }); hoTro = []; co = true;
     }
     if (!co && /[A-Za-zÀ-ỹ]/.test(line) && /\d/.test(line)) loi.push(raw.trim() + ' → không đọc được tên + cầu');
   });
-  const thieu = CAU_SO_.filter(c => !out.some(x => x.cau.indexOf(c) >= 0));
+  const thieu = CAU_SO_.filter(c => !out.some(x => x.cau.indexOf(c) >= 0 || (x.hoTro || []).indexOf(c) >= 0));
   return { ds: out, loi, thieu };
 }
 const hmd_ = t => Utilities.formatDate(new Date(t), TZ, 'HH:mm dd/MM');
@@ -3162,7 +3185,7 @@ function pcKhung_(d) {
 }
 function pcXem_(d) {
   try { const k = pcKhung_(d), p = pcPhanTich_(d.text, k.tu, k.den);
-    return { ok: true, tu: k.tu, den: k.den, ds: p.ds.map(x => ({ ten: x.ten, cau: x.cau.map(pad2_), tu: hmd_(x.tu), den: hmd_(x.den) })), loi: p.loi, thieu: p.thieu.map(pad2_) };
+    return { ok: true, tu: k.tu, den: k.den, ds: p.ds.map(x => ({ ten: x.ten, ds: x.ds || '', cau: x.cau.map(pad2_), hoTro: (x.hoTro || []).map(pad2_), tu: hmd_(x.tu), den: hmd_(x.den) })), loi: p.loi, thieu: p.thieu.map(pad2_) };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 function pcLuu_(d) {
@@ -3174,10 +3197,10 @@ function pcLuu_(d) {
       v.forEach((r, i) => { if (r[9] === 'Có' && new Date(r[3]).getTime() < denMax && new Date(r[4]).getTime() > tuMin) sh.getRange(i + 2, 10).setValue('Thay bởi bản ' + hmd_(Date.now())); }); }
     const id = 'PC' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss'), ca = (h => h >= GIAO_CA[0] && h < GIAO_CA[1] ? 'C3' : 'C4')(new Date(tuMin).getHours() * 60 + new Date(tuMin).getMinutes());
     sh.getRange(sh.getLastRow() + 1, 1, p.ds.length, PC_HEADERS.length).setValues(p.ds.map(x =>
-      [id, new Date(), String(d.nguoi || '').trim(), new Date(x.tu), new Date(x.den), ca, x.ten, x.cau.map(pad2_).join(','), x.nv, 'Có']));
+      [id, new Date(), String(d.nguoi || '').trim(), new Date(x.tu), new Date(x.den), ca, x.ten, x.cau.map(pad2_).join(','), x.nv, 'Có', x.ds || '', (x.hoTro || []).map(pad2_).join(',')]));
     CacheService.getScriptCache().remove('PC_TAY');
     const m = new ZMsg_(); m.add('📋 ĐÃ CẬP NHẬT PHÂN CÔNG VỊ TRÍ ' + hmd_(tuMin) + ' → ' + hmd_(denMax), ['b']).add(d.nguoi ? ' (' + d.nguoi + ')' : '');
-    m.line().add(p.ds.map(x => x.ten + ' ' + x.cau.map(pad2_).join(',')).join(' · '));
+    m.line().add(p.ds.map(x => x.ten + (x.ds ? ' (' + x.ds + ')' : '') + ' ' + x.cau.map(pad2_).join(',')).join(' · '));
     if (p.thieu.length) m.line().add('⚠️ Chưa có người: cầu ' + p.thieu.map(pad2_).join(', '), ['b', DO]);
     m.line().add('Phiếu trong khung giờ này tự tiếp nhận & phân công theo bảng trên.');
     try { sendNoiBo_(m); } catch (e) { }
@@ -3191,20 +3214,32 @@ function pcTay_() {
   const now = Date.now(), from = Math.max(2, sh.getLastRow() - 600);
   const ds = sh.getRange(from, 1, sh.getLastRow() - from + 1, PC_HEADERS.length).getValues()
     .filter(r => r[9] === 'Có' && new Date(r[4]).getTime() > now - 12 * 3600e3)
-    .map(r => ({ id: r[0], tu: new Date(r[3]).getTime(), den: new Date(r[4]).getTime(), ca: r[5], ten: r[6], cau: String(r[7]).split(',').map(x => /12B/i.test(x) ? VT_12B : +x), nv: r[8], nguoi: r[2] }));
+    .map(r => ({ id: r[0], tu: new Date(r[3]).getTime(), den: new Date(r[4]).getTime(), ca: r[5], ten: r[6], cau: String(r[7]).split(',').map(x => /12B/i.test(x) ? VT_12B : +x), nv: r[8], nguoi: r[2], ds: r[10] || '', hoTro: String(r[11] || '').split(',').filter(Boolean).map(x => +x) }));
   try { c.put('PC_TAY', JSON.stringify(ds), 300); } catch (e) { }
   return ds;
 }
 function pcTim_(cau, t) {
   const ds = pcTay_().filter(x => t >= x.tu && t < x.den);
-  const x = ds.find(y => y.cau[0] === cau) || ds.find(y => y.cau.indexOf(cau) >= 0);
-  return x ? { ten: x.ten, vt: x.nv, ca: x.ca, ngay: Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd'), nguon: 'tay' } : null;
+  const chon = a => a.find(y => y.cau[0] === cau) || a.find(y => y.cau.indexOf(cau) >= 0);
+  const ngay = Utilities.formatDate(new Date(t), TZ, 'yyyy-MM-dd');
+  const nhom = k => { const a = ds.filter(y => y.ds === k); let c = chon(a);
+    if (!c) { const h = a.find(y => (y.hoTro || []).indexOf(cau) >= 0); return h ? { ten: h.ten + ' (hỗ trợ)', nv: h.nv, ca: h.ca } : null; }     // v32a: nhiều người cùng cầu → người nhận cầu đó đầu tiên đứng trước
+    const ten = [c.ten].concat(a.filter(y => y !== c && y.cau.indexOf(cau) >= 0).map(y => y.ten)).filter((v, i, z) => z.indexOf(v) === i);
+    return { ten: ten.join(' + '), nv: c.nv, ca: c.ca }; };
+  const d = nhom('Đ'), s = nhom('S');
+  if (d && s && d.ten !== s.ten)        // v32: khoảng giao Đêm/Sáng không có giờ chuyển cụ thể → ghi cả 2 người
+    return { ten: d.ten + ' (Đ) / ' + s.ten + ' (S)', vt: 'Đ: ' + d.nv + ' | S: ' + s.nv, ca: d.ca, ngay, nguon: 'tay', ds2: { d: d.ten, s: s.ten } };
+  if (d && s) return { ten: d.ten, vt: d.nv, ca: d.ca, ngay, nguon: 'tay' };   // cùng 1 người trực cả Đêm và Sáng
+  const k0 = nhom('');                                                     // lịch không chia Đ/S
+  if (k0) return { ten: k0.ten, vt: k0.nv, ca: k0.ca, ngay, nguon: 'tay' };
+  const x = d || s, tag = d ? 'Đ' : 'S';
+  return x ? { ten: x.ten + ' (' + tag + ')', vt: x.nv, ca: x.ca, ngay, nguon: 'tay' } : null;
 }
-function pcDs_() { return { ok: true, ds: pcTay_().filter(x => x.den > Date.now()).map(x => ({ id: x.id, ten: x.ten, cau: x.cau.map(pad2_).join(','), tu: hmd_(x.tu), den: hmd_(x.den), nguoi: x.nguoi })) }; }
+function pcDs_() { return { ok: true, ds: pcTay_().filter(x => x.den > Date.now()).map(x => ({ id: x.id, ten: x.ten + (x.ds ? ' (' + x.ds + ')' : ''), cau: x.cau.map(pad2_).join(','), tu: hmd_(x.tu), den: hmd_(x.den), nguoi: x.nguoi })) }; }
 function pcXoa_(d) {
   const sh = pcSheet_(), n = sh.getLastRow() - 1; if (n < 1) return { ok: true };
   const v = sh.getRange(2, 1, n, 1).getValues(); let k = 0;
-  v.forEach((r, i) => { if (r[0] === d.id) { sh.getRange(i + 2, 10).setValue('Đã xóa ' + hmd_(Date.now())); k++; } });
+  v.forEach((r, i) => { if (r[0] === d.id) { sh.getRange(i + 2, 10).setValue('Đã xóa ' + hmd_(Date.now()) + (d.nguoi ? ' – ' + d.nguoi : '')); k++; } });
   CacheService.getScriptCache().remove('PC_TAY'); return { ok: true, xoa: k };
 }
 /** LỚP 1: thử phân lại phiếu Chờ tiếp nhận (lịch có muộn) */
@@ -3238,4 +3273,14 @@ function nhacLapLich_(now) {
   m.line().add(thieu.length === CAU_SO_.length ? 'Chưa có lịch ca này trên hệ thống lịch trực.' : 'Còn thiếu người tại cầu: ' + thieu.map(pad2_).join(', '));
   m.line().add('👉 Kíp trưởng cập nhật lịch trực trước ' + (moc[1] === 'C3' ? '07:30' : '19:30') + ', hoặc Trực Đội dán phân công vào app (Tiếp nhận YC → 📋 Phân công vị trí) để phiếu phụ trợ tự phân công: ', ['b']).add(appUrl_() + '#pc');
   try { sendZalo_(m, CA2_()); } catch (e) { console.error('Nhắc lập lịch CA2: ' + e); }
+}
+
+/** v32 – Chạy tay 1 lần: gửi link "mở máy nội bộ" vào nhóm CA2A (và CA2) để NV Đội CA bấm 1 lần là điện thoại hiện tab Tiếp nhận YC.
+ *  Link chứa mã nội bộ – KHÔNG chuyển tiếp ra nhóm hãng. Đổi mã (STAFF_KEY) thì link cũ hết tác dụng, chạy lại hàm này. */
+function guiLinkMoMayNoiBo() {
+  const m = new ZMsg_(); m.add('📲 MỞ CHỨC NĂNG "TIẾP NHẬN YC" TRÊN ĐIỆN THOẠI', ['b']);
+  m.line().add('Cán bộ, Trực Đội, kíp trưởng T2 bấm link dưới 1 lần (mở bằng trình duyệt/ứng dụng phụ trợ đã cài). Máy sẽ hiện tab ✅ Tiếp nhận YC và màn hình 📋 Phân công vị trí:');
+  m.line().add(appUrl_() + '#st&nv=' + staffKey_());
+  m.line().add('⚠️ Link nội bộ Đội CA – không chuyển tiếp ra ngoài.', ['b', DO]);
+  const ok = sendNoiBo_(m); console.log('Đã gửi link mở máy nội bộ: ' + ok);
 }

@@ -24,7 +24,7 @@ header h1{margin:0;font-size:16px;padding-right:86px}
 #langOv button{display:block;width:100%;margin:10px 0;padding:15px;font-size:17px;font-weight:700;border-radius:12px;border:2px solid var(--blue);background:#fff;color:var(--navy);font-family:inherit}
 #langOv button:active{background:var(--blue);color:#fff}
 #langOv button.last{border-width:3px;background:#eef4fc}
-#langOv button.last::after{content:" ✓"}header small{opacity:.85;font-size:12px}#admBtn{margin-top:6px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:14px;padding:3px 10px;font-size:12px;font-family:inherit}
+#langOv button.last::after{content:" ✓"}header small{opacity:.85;font-size:12px}#admBtn,#homeBtn{margin-top:6px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:14px;padding:3px 10px;font-size:12px;font-family:inherit}
 main{max-width:640px;margin:0 auto;padding:12px 12px 150px}
 .tab{display:none}.tab.on{display:block}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -137,7 +137,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
   <div id="langSw"><button type="button" data-l="vi">VI</button><button type="button" data-l="en">EN</button></div>
   <h1>PHIẾU YÊU CẦU CUNG CẤP DỊCH VỤ PHỤ TRỢ</h1>
   <small>Cầu hành khách T2 · Cảng HKQT Nội Bài · Ground support service request (GPU / Water / PCA)</small>
-  <div><button type="button" id="admBtn" onclick="admMoTuNut()">🛡️ Quản trị · Lịch sử phiếu</button></div>
+  <div><button type="button" id="homeBtn" onclick="goHome()">🏠 Trang chủ</button> <button type="button" id="admBtn" onclick="admMoTuNut()">🛡️ Quản trị · Lịch sử phiếu</button></div>
 </header>
 
 <main>
@@ -229,7 +229,8 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
 <section class="tab" id="tabStaff">
   <div class="card" id="pinBox">
     <h2>🔒 Chức năng nội bộ Đội Cầu hành khách</h2>
-    <div class="hint">Máy này chưa mở chức năng tiếp nhận. NV Đội CA bấm <b>link tiếp nhận trong tin BOT</b> (nhóm CA2A / CA2 / Trực Đội) một lần là máy tự mở – không cần mã PIN.</div>
+    <div class="hint">Máy này chưa mở chức năng tiếp nhận. NV Đội CA bấm <b>link tiếp nhận / link "Mở chức năng Tiếp nhận YC" trong tin BOT</b> (nhóm CA2A / CA2) một lần là máy tự mở – không cần mã PIN.</div>
+    <button type="button" class="btn btn-sm" style="margin-top:10px;width:100%" onclick="admMoTuNut()">🛡️ Mở bằng tài khoản Quản trị</button>
   </div>
   <div id="tnBox" style="display:none" class="card">
     <h2 id="tnTitle">📥 Phiếu yêu cầu cần tiếp nhận</h2><div id="tnCard"></div>
@@ -258,7 +259,7 @@ nav button b{display:block;font-size:20px;line-height:1.2}nav button.on{color:va
       <div id="pcBox" style="display:none;margin-top:10px">
         <div class="hint">Dán nguyên đoạn phân công (copy từ Zalo / lịch tay). Mỗi người: <b>tên + số cầu</b>, VD <i>Xuân trường 17,18</i> · <i>Lại Nhật Hoàng cầu 21-27</i> (21-27 = cầu 21 đến 27). Dòng có giờ, VD <i>00:00–04:00:</i>, áp dụng cho các dòng phía sau. Trong khung giờ, phân công này được ưu tiên hơn lịch trực trên hệ thống.</div>
         <div class="row" style="margin-top:6px"><div><label>Từ</label><input id="pcTu" type="datetime-local"></div><div><label>Đến</label><input id="pcDen" type="datetime-local"></div></div>
-        <label>Người nhập (Trực Đội)</label><input id="pcNguoi" placeholder="Họ tên Trực Đội">
+        <input id="pcNguoi" type="hidden"><div class="hint">🔐 Bấm <b>Lưu</b> / <b>Xóa</b> cần chọn tên + PIN ủy quyền (như Hủy phiếu) – người nhập được ghi theo tên xác thực.</div>
         <label>Đoạn phân công</label><textarea id="pcText" rows="7" placeholder="VD:&#10;Xuân trường 17,18&#10;Bùi đức 19,20&#10;00:00–04:00: Lại Nhật Hoàng cầu 21-27 · Lê Anh Tuấn cầu 28-33"></textarea>
         <div class="row" style="margin-top:8px"><button type="button" class="btn btn-sm btn-ghost" onclick="pcGui(false)">👁 Xem trước</button><button type="button" class="btn btn-sm" onclick="pcGui(true)">💾 Lưu & áp dụng</button></div>
         <div id="pcKq" style="margin-top:8px"></div>
@@ -895,6 +896,20 @@ function uqHoi(msg){
     $("uqOk").onclick=()=>{ const p=$("uqPin").value.trim(); if(!/^\d{6}$/.test(p)){ $("uqErr").textContent="PIN gồm đúng 6 chữ số."; return; } xong({uqTen:$("uqTen").value,uqPin:p}); };
   });
 }
+/* v32b: gọi lệnh cần PIN ủy quyền (lưu / xóa phân công) – dùng chung phiên 6 giờ với Hủy phiếu */
+async function apiUQ(body){
+  const t=uqPhien(); let auth=t?{uqTok:t.tok}:null, msg="";
+  for(let lan=0;lan<6;lan++){
+    if(!auth){ auth=await uqHoi(msg); if(!auth) return {ok:false,huy:true}; }
+    const r=await api(Object.assign({},body,auth)).catch(()=>({ok:false,error:"Không kết nối được máy chủ"}));
+    if(r.error==="NO_STAFF"){ staffOut(r.msg); return r; }
+    if(r.error==="UQ_KHOA"){ ls(UQKEY,null); uqInfo(); toast(r.msg,"#c62828"); return r; }
+    if(r.error==="UQ"){ ls(UQKEY,null); uqInfo(); auth=null; msg=r.msg; continue; }
+    if(r.uqTok){ ls(UQKEY,{tok:r.uqTok,ten:r.uqTen,t:Date.now()}); uqInfo(); }
+    return r;
+  }
+  return {ok:false};
+}
 async function setStatusUQ(id,st,extra){
   const t=uqPhien(); let auth=t?{uqTok:t.tok}:null, msg="";
   for(let lan=0;lan<6;lan++){
@@ -1155,7 +1170,7 @@ if(!LANG || !tuLinkTiepNhan){
 #adm .dg div b{color:var(--mut);font-weight:600}#adm pre{white-space:pre-wrap;font-family:inherit;margin:8px 0 0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto}
 </style>
 <div id="adm">
-  <div class="ah"><b>🛡️ QUẢN TRỊ – Lịch sử phiếu yêu cầu dịch vụ phụ trợ</b><span class="sp"></span><span id="aUser"></span>
+  <div class="ah"><button type="button" onclick="goHome()">🏠</button><b>🛡️ QUẢN TRỊ – Lịch sử phiếu yêu cầu dịch vụ phụ trợ</b><span class="sp"></span><span id="aUser"></span>
     <button type="button" id="aOut" style="display:none" onclick="admOut()">Đăng xuất</button><button type="button" onclick="admClose()">✕ Đóng</button></div>
   <div class="lg" id="aLg"><h3>Đăng nhập quản trị viên</h3>
     <input id="aU" placeholder="Tài khoản" autocomplete="username"><input id="aP" type="password" placeholder="Mật khẩu" autocomplete="current-password">
@@ -1195,6 +1210,7 @@ async function admLogin(){
   $("aBtn").disabled=false; $("aP").value="";
   if(!r.ok){ $("aErr").textContent=r.msg||r.error||"Đăng nhập không thành công."; return; }
   try{ sessionStorage.setItem(ADM_SS,r.tok); sessionStorage.setItem(ADM_SS+"_u",r.user); }catch(e){}
+  if(r.nv){ const moi=!stKey(); ls(STKEY,r.nv); showStaffNav(true); if(moi) toast("✅ Máy này đã mở chức năng Tiếp nhận YC (tab ✅ ở thanh dưới).","#2e7d32"); }   // v32
   $("aErr").textContent=""; admShow(true); admNhanh(6);
 }
 async function admOut(){ const t=admTok(); try{ sessionStorage.removeItem(ADM_SS); }catch(e){} if(t) api({action:"adminLogout",tok:t}).catch(()=>{}); admData=[]; $("aBody").innerHTML=""; admShow(false); }
@@ -1248,13 +1264,14 @@ function pcMo(){ const b=$("pcBox"), mo=b.style.display==="none"; b.style.displa
 const pcE=x=>String(x??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 async function pcGui(luu){
   const text=$("pcText").value.trim(); if(!text){ toast("Dán đoạn phân công trước.","#c62828"); return; }
-  if(luu&&!$("pcNguoi").value.trim()){ toast("Nhập tên Trực Đội.","#c62828"); return $("pcNguoi").focus(); }
   $("pcKq").innerHTML="⏳ Đang xử lý…";
-  const r=await api({action:luu?"pcLuu":"pcXem",k:stKey(),text,tu:$("pcTu").value?new Date($("pcTu").value).toISOString():"",den:$("pcDen").value?new Date($("pcDen").value).toISOString():"",nguoi:$("pcNguoi").value.trim()}).catch(()=>({ok:false,error:"Không kết nối được máy chủ"}));
+  const bd={action:luu?"pcLuu":"pcXem",k:stKey(),text,tu:$("pcTu").value?new Date($("pcTu").value).toISOString():"",den:$("pcDen").value?new Date($("pcDen").value).toISOString():"",nguoi:$("pcNguoi").value.trim()};
+  const r=luu?await apiUQ(bd):await api(bd).catch(()=>({ok:false,error:"Không kết nối được máy chủ"}));   // v32b: Lưu cần PIN ủy quyền
+  if(r.huy){ $("pcKq").innerHTML=""; return; }
   if(r.error==="NO_STAFF") return staffOut(r.msg);
   if(!r.ok){ $("pcKq").innerHTML=`<div class="hint" style="color:#c62828">⚠️ ${pcE(r.error)}</div>`; return; }
   $("pcKq").innerHTML=(luu?`<div style="color:#2e7d32;font-weight:700">✅ Đã lưu – phiếu trong khung giờ tự phân công theo bảng dưới.</div>`:`<div class="hint">Xem trước (chưa lưu):</div>`)+
-    `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:4px">${r.ds.map(x=>`<tr><td style="padding:3px 4px;border-bottom:1px solid #eee"><b>${pcE(x.ten)}</b></td><td style="padding:3px 4px;border-bottom:1px solid #eee">cầu ${pcE(x.cau.join(", "))}</td><td style="padding:3px 4px;border-bottom:1px solid #eee;white-space:nowrap;color:#666">${pcE(x.tu)} → ${pcE(x.den)}</td></tr>`).join("")}</table>`+
+    `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:4px">${r.ds.map(x=>`<tr><td style="padding:3px 4px;border-bottom:1px solid #eee"><b>${pcE(x.ten)}</b>${x.hoTro&&x.hoTro.length?`<br><span style="color:#666;font-size:11px">hỗ trợ ${pcE(x.hoTro.join(', '))}</span>`:''}${x.ds?` <span style="background:${x.ds==='Đ'?'#283593':'#f9a825'};color:#fff;border-radius:6px;padding:0 5px;font-size:11px">${x.ds==='Đ'?'Đêm':'Sáng'}</span>`:''}</td><td style="padding:3px 4px;border-bottom:1px solid #eee">cầu ${pcE(x.cau.join(", "))}</td><td style="padding:3px 4px;border-bottom:1px solid #eee;white-space:nowrap;color:#666">${pcE(x.tu)} → ${pcE(x.den)}</td></tr>`).join("")}</table>`+
     (r.loi&&r.loi.length?`<div class="hint" style="color:#c62828">Không đọc được: ${r.loi.map(pcE).join("<br>")}</div>`:"")+
     (r.thieu&&r.thieu.length?`<div class="hint" style="color:#e65100">Chưa có người: cầu ${pcE(r.thieu.join(", "))}</div>`:"");
   if(luu) pcDs();
@@ -1265,8 +1282,21 @@ async function pcDs(){
   const nhom={}; r.ds.forEach(x=>(nhom[x.id]=nhom[x.id]||[]).push(x));
   $("pcDsBox").innerHTML=Object.keys(nhom).map(id=>{ const g=nhom[id]; return `<div style="margin:6px 0;padding:6px;border:1px solid #e3e8ef;border-radius:8px">${pcE(g[0].tu)} → ${pcE(g[0].den)}${g[0].nguoi?" · "+pcE(g[0].nguoi):""} <button type="button" class="btn btn-sm btn-ghost" style="flex:none;padding:1px 8px;color:#c62828" onclick="pcXoa('${pcE(id)}')">Xóa</button><br>${g.map(x=>pcE(x.ten)+" "+pcE(x.cau)).join(" · ")}</div>`; }).join("");
 }
-async function pcXoa(id){ if(!confirm("Xóa bản phân công này? Phiếu sẽ quay về phân công theo lịch trực trên hệ thống.")) return; await api({action:"pcXoa",k:stKey(),id}).catch(()=>{}); pcDs(); }
+async function pcXoa(id){ if(!confirm("Xóa bản phân công này? Phiếu sẽ quay về phân công theo lịch trực trên hệ thống.")) return; const r=await apiUQ({action:"pcXoa",k:stKey(),id}); if(r.ok) toast("Đã xóa bản phân công.","#2e7d32"); pcDs(); }
 if(/^#pc\b/.test(location.hash)) setTimeout(()=>{ openStaffTab(); if(stKey()){ $("pcBox").style.display="none"; pcMo(); } },300);
+</script>
+<script>
+/* v32: 🏠 Trang chủ – đóng mọi màn hình phụ, về tab Gửi phiếu YC; #st = mở tab Tiếp nhận YC */
+function goHome(){
+  try{ if($("adm").style.display!=="none") admClose(); }catch(e){}
+  ["tnBox","pcBox"].forEach(id=>{ const e=$(id); if(e) e.style.display="none"; });
+  tnId=tcId=xlId="";
+  history.replaceState(null,"",location.pathname+location.search);
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==="tabNew"));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tabNew"));
+  window.scrollTo(0,0);
+}
+if(/^#st\b/.test(location.hash)) setTimeout(()=>{ openStaffTab(); if(stKey()) toast("✅ Máy này đã mở chức năng Tiếp nhận YC.","#2e7d32"); history.replaceState(null,"",location.pathname+location.search); },300);
 </script>
 </body>
 </html>
