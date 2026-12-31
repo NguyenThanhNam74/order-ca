@@ -397,7 +397,7 @@ $("svcBox").innerHTML = SVC.map(s=>`
     <div class="sv2-head"><b>${s.ic} ${s.ten}</b>
       <div class="chips ${s.k!=="nuoc"?"ro":""}" id="seg_${s.k}"><button type="button" class="none on" data-v="">Không</button>${s.loai.map(l=>`<button type="button" data-v="${l}">${l}</button>`).join("")}</div></div>
     <div class="svdown" id="down_${s.k}"></div><div class="svwarn" id="warn_${s.k}"></div>
-    ${s.k!=="nuoc"?`<div class="tbsel" id="tbs_${s.k}"></div>`:""}
+    ${s.k!=="nuoc"?`<div class="tbsel" id="tbs_${s.k}"></div>`:""}${s.k==="khi"?`<div id="lanh_khi" style="display:none;margin:8px 0;padding:10px;border-radius:10px;background:#e3f2fd;border:1px solid #64b5f6;color:#0d47a1;font-size:13.5px"></div>`:""}
     <div class="sv2-body">
       ${s.noTime?"":`<div class="row"><div><label>Thời gian mở cấp ${s.tg}</label><input type="datetime-local" id="tu_${s.k}"></div>
         <div><label>Thời gian đóng cấp ${s.tg}</label><input type="datetime-local" id="den_${s.k}"></div></div>`}
@@ -590,6 +590,7 @@ function validate(){
       if(!(l>0)) return "Nhập lượng nước cấp.";
       if($("dvl_"+s.k).value==="%"&&l>100) return "Lượng nước theo % không quá 100."; }
   }
+  if(chosen("khi")&&lanhInfo&&lanhInfo.lanh&&!($("xnLanh")&&$("xnLanh").checked)) return LANG==="en"?"Cold weather: tick the box confirming you still need PCA (fan only).":"Trời lạnh: tích ô xác nhận vẫn yêu cầu PCA (chỉ chạy quạt gió).";
   if(!$("camKet").checked) return "Vui lòng tích ô xác nhận.";
   return "";
 }
@@ -600,7 +601,7 @@ function collect(){
   return { key:APP_KEY, action:"submit", ver:"v8", hoiSom:true, clientId:(crypto.randomUUID?crypto.randomUUID():"c"+Date.now()+Math.random()),
     soThe:v("soThe").toUpperCase(), hoTen:v("hoTen"), donVi:v("donVi"), hanThe:v("hanThe"), nguon, vaiTro:v("vaiTro"), sdt:v("sdt"),
     ngay:v("ngay"), cau:v("cau"), loaiChuyen:v("loaiChuyen"), cb:f.cb, route:f.route||"", soDK:f.soDK||"", loaiTB:f.loaiTB||"", hang:f.hang||"", nguonCB:f.nguonCB||"Nhập tay",
-    dien:sv("dien"), nuoc:sv("nuoc"), khi:sv("khi"), ghiChu:v("ghiChu"), anhThe:cardDataUrl, ocrText:ocrRaw.slice(0,1500), thietBi:navigator.userAgent.slice(0,150),
+    dien:sv("dien"), nuoc:sv("nuoc"), khi:sv("khi"), xnLanh:!!(chosen("khi")&&lanhInfo&&lanhInfo.lanh&&$("xnLanh")&&$("xnLanh").checked), ghiChu:v("ghiChu"), anhThe:cardDataUrl, ocrText:ocrRaw.slice(0,1500), thietBi:navigator.userAgent.slice(0,150),
     thayThe:editing?editing.id:"", thayTheClientId:editing?editing.clientId:"", lyDo:editing?editing.lyDo:"" };
 }
 
@@ -1303,6 +1304,54 @@ function goHome(){
   window.scrollTo(0,0);
 }
 if(/^#st\b/.test(location.hash)) setTimeout(()=>{ openStaffTab(); if(stKey()) toast("✅ Máy này đã mở chức năng Tiếp nhận YC.","#2e7d32"); history.replaceState(null,"",location.pathname+location.search); },300);
+</script>
+<script>
+/* v33: CẢNH BÁO PCA KHI TRỜI LẠNH – nhiệt độ < ngưỡng (mặc định 15°C) → PCA chỉ chạy quạt gió, không chạy máy nén */
+let lanhInfo=null, lanhT=null, lanhKey="";
+const ndEn=n=>/METAR/.test(n)?"measured at Noi Bai airport, "+(n.match(/METAR \d\d:\d\d/)||["METAR"])[0]:/nhập tay/.test(n)?"measured on apron":"weather forecast";
+function kiemLanh(){ clearTimeout(lanhT); lanhT=setTimeout(kiemLanhNgay,400); }
+async function kiemLanhNgay(){
+  const box=$("lanh_khi"); if(!box) return;
+  const tu=$("tu_khi")&&$("tu_khi").value, den=$("den_khi")&&$("den_khi").value;
+  if(!chosen("khi")||!tu){ box.style.display="none"; lanhInfo=null; lanhKey=""; return; }
+  const key=tu+"|"+den; if(key===lanhKey&&lanhInfo) return; lanhKey=key;
+  const r=await api({action:"nhietDo",tu,den}).catch(()=>null); if(key!==lanhKey) return;
+  lanhInfo=r&&r.ok&&r.t!=null?r:null;
+  if(!lanhInfo){ box.style.display="none"; return; }
+  const en=LANG==="en";
+  if(!lanhInfo.lanh){ box.style.display="block"; box.style.background="#f1f8e9"; box.style.borderColor="#aed581"; box.style.color="#33691e";
+    box.innerHTML=en?`🌡️ Temperature during PCA time: <b>${lanhInfo.t}°C</b> (${ndEn(lanhInfo.nguon)}) – PCA operates normally.`
+                    :`🌡️ Nhiệt độ trong giờ cấp khí: <b>${lanhInfo.t}°C</b> (${lanhInfo.nguon}) – PCA hoạt động bình thường.`; return; }
+  box.style.display="block"; box.style.background="#e3f2fd"; box.style.borderColor="#1e88e5"; box.style.color="#0d47a1";
+  box.innerHTML=(en?`❄️ <b>COLD WEATHER: ${lanhInfo.t}°C</b> (below ${lanhInfo.nguong}°C, ${ndEn(lanhInfo.nguon)}).<br>At this temperature the PCA <b>cannot run its compressor – FAN (ventilation) ONLY</b>, no cooling/heating. Please consider whether you still need PCA.`
+     :`❄️ <b>TRỜI LẠNH: ${lanhInfo.t}°C</b> (dưới ${lanhInfo.nguong}°C, ${lanhInfo.nguon}).<br>Ở nhiệt độ này PCA <b>KHÔNG chạy được máy nén – CHỈ CHẠY QUẠT GIÓ</b> (thông gió, không làm lạnh/sưởi). Hãng cân nhắc trước khi yêu cầu cấp khí.`)+
+    `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:700"><input type="checkbox" id="xnLanh" style="width:20px;height:20px;flex:none"><span>${en?"I understand – still request PCA (fan only)":"Tôi đã đọc – vẫn yêu cầu cấp PCA (chỉ chạy quạt gió)"}</span></label>`;
+}
+$("seg_khi").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>setTimeout(kiemLanh,50)));
+["tu_khi","den_khi"].forEach(id=>$(id)&&$(id).addEventListener("change",kiemLanh));
+setInterval(()=>{ if(chosen("khi")){ lanhKey=""; kiemLanh(); } },15*60e3);   // làm mới 15 phút/lần khi đang điền phiếu
+
+/* Trực Đội nhập tay nhiệt độ thực tế sân đỗ (cần PIN) */
+async function ndTayLuu(){
+  const t=$("ndT").value.trim(); if(t===""){ toast("Nhập nhiệt độ (°C).","#c62828"); return; }
+  const r=await apiUQ({action:"ndTay",k:stKey(),t,gio:$("ndGio").value}); if(r.huy) return;
+  r.ok?(toast("Đã cập nhật "+r.t+"°C – hiệu lực đến "+r.den,"#2e7d32"),ndXem()):toast(r.error||r.msg||"Lỗi","#c62828");
+}
+async function ndTayXoa(){ const r=await apiUQ({action:"ndXoa",k:stKey()}); if(r.ok){ toast("Đã bỏ nhiệt độ nhập tay – dùng dự báo thời tiết.","#2e7d32"); ndXem(); } }
+async function ndXem(){
+  const n=new Date(); n.setMinutes(n.getMinutes()-n.getTimezoneOffset()); const tu=n.toISOString().slice(0,16);
+  const r=await api({action:"nhietDo",tu,den:tu}).catch(()=>null);
+  $("ndHien").innerHTML=r&&r.t!=null?`Hiện tại: <b>${r.t}°C</b> (${r.nguon})${r.lanh?` – <b style="color:#1565c0">dưới ${r.nguong}°C: phiếu PCA được cảnh báo chỉ chạy quạt gió</b>`:""}`:"Chưa lấy được nhiệt độ.";
+}
+(function(){ const sa=$("staffArea"); if(!sa) return; const d=document.createElement("div"); d.className="card"; d.style.cssText="padding:10px 12px;margin-bottom:10px";
+  d.innerHTML=`<b>🌡️ Nhiệt độ sân đỗ (cảnh báo PCA trời lạnh)</b><div class="hint" id="ndHien">…</div>
+  <div class="row" style="margin-top:6px"><div><label>Nhiệt độ thực tế (°C)</label><input id="ndT" type="number" step="0.1" inputmode="decimal" placeholder="VD 13"></div>
+  <div><label>Hiệu lực (giờ)</label><select id="ndGio"><option>3</option><option selected>6</option><option>12</option></select></div></div>
+  <div class="row" style="margin-top:6px"><button type="button" class="btn btn-sm" onclick="ndTayLuu()">💾 Lưu (PIN)</button><button type="button" class="btn btn-sm btn-ghost" onclick="ndTayXoa()">↺ Dùng dự báo</button></div>
+  <div class="hint">Không nhập: phần mềm lấy dự báo thời tiết theo giờ tại Nội Bài. Nhập tay khi nhiệt độ thực tế khác dự báo.</div>`;
+  sa.insertBefore(d, sa.children[1]||null);
+  const nv=$("navStaff"); if(nv) nv.addEventListener("click",()=>setTimeout(ndXem,300));
+})();
 </script>
 </body>
 </html>

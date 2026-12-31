@@ -193,6 +193,12 @@ function handle_(d) {
       return Object.assign(d.action === 'pcLuu' ? pcLuu_(d) : pcXoa_(d), a.tok ? { uqTok: a.tok, uqTen: a.ten } : {});
     }
     case 'pcDs':  return pcDs_();
+    case 'nhietDo': return nhietDoAPI_(d);                         // v33: nhiệt độ dự báo / nhập tay cho cảnh báo PCA lạnh
+    case 'ndTay': case 'ndXoa': {                                   // v33: Trực Đội nhập tay nhiệt độ thực tế (cần mã nội bộ + PIN)
+      if (String(d.k || '') !== staffKey_()) return { ok: false, error: 'NO_STAFF', msg: 'Máy này chưa mở chức năng nội bộ.' };
+      const a = xacThucUQ_(d); if (!a.ok) return a;
+      return Object.assign(d.action === 'ndTay' ? ndTay_(d, a.ten) : ndXoa_(a.ten), a.tok ? { uqTok: a.tok, uqTen: a.ten } : {});
+    }
     case 'scan':    return scanCard_(d.anhThe);
     case 'danhMuc': return { ok: true, dien: TB_DANH_MUC.dien, khi: TB_DANH_MUC.khi };
     case 'mine':    return listOrders_(r => cids_(r[C['Client ID']]).some(x => (d.clientIds || []).indexOf(x) >= 0), 30);   // gồm cả phiếu tự tạo khi ACDM đổi vị trí
@@ -461,6 +467,9 @@ function submitCore_(d) {
       if (k !== 'nuoc' && d[k].tb) o[t + ' - thiết bị'] = String(d[k].tb);
     });
     if (d.nuoc) { o['Nước - lượng'] = +d.nuoc.luong; o['Nước - ĐV lượng'] = d.nuoc.dvLuong; }
+    if (d.khi) { try { const nd = nhietDo_(dt_(d.khi.tu), dt_(d.khi.den));                       // v33: PCA khi trời lạnh < ngưỡng → chỉ chạy quạt gió
+      if (nd && nd.t < pcaNguong_()) o['Lịch sử'] += '\n' + stamp_() + ' 🌡️ ' + nd.t + '°C (' + nd.nguon + ', dưới ' + pcaNguong_() + '°C) – PCA KHÔNG chạy máy nén, chỉ chạy QUẠT GIÓ' +
+        (d.xnLanh ? ' · người gửi đã xác nhận vẫn yêu cầu' : ''); } catch (e) { console.error('Nhiệt độ PCA: ' + e); } }
     try { o['Turnaround'] = timTurnaround_(di ? 'Đi' : 'Đến', d.cb, d.soDK, d.cau, parseD_(d.ngay)); } catch (e) { console.error('Turnaround: ' + e); }   // v26
     if (!old && o['Turnaround']) { const g = gopTA_(sh, o, d); if (g) { try { upsertNYC_(o); } catch (e) { } return g; } }   // v26a: cùng tàu, cùng vị trí, cùng thời điểm → GỘP 1 phiếu
     const row = HEADERS.map(h => o[h] === undefined ? '' : o[h]);
@@ -970,6 +979,7 @@ function msgCA2_(r, tieuDe, dong, luuY) {
     .add((k !== 'nuoc' && r[C[t + ' - thiết bị']] ? ' (' + r[C[t + ' - thiết bị']] + ')' : '') +
       (k === 'nuoc' ? (r[C['Nước - lượng']] ? ' · ' + r[C['Nước - lượng']] + (r[C['Nước - ĐV lượng']] === '%' ? '%' : ' ' + (r[C['Nước - ĐV lượng']] || '')) : '')
                     : (r[C[t + ' - từ']] ? ' · ' + hm(r[C[t + ' - từ']]) + '–' + hm(r[C[t + ' - đến']]) : ''))));
+  const lanh = lanhRow_(r); if (lanh) m.line().add(lanh, RB);                     // v33: PCA trời lạnh
   (dong || []).filter(Boolean).forEach(x => m.line().add(x[0], x[1] || []));
   if (luuY) m.line().add('Lưu ý: ', B).add('Báo Trực Đội hoặc hãng chủ động hủy phiếu (nếu có) và cập nhật ERP (nếu cấp xong).');
   return m;
@@ -1037,6 +1047,7 @@ function msgOrder_(r, old, lyDo, nguoiKhac, pre) {
     if (r[C[k + ' - từ']]) m.add('  ' + r[C[k + ' - từ']] + ' → ' + r[C[k + ' - đến']]);
   });
   if (r[C['Ghi chú']]) m.line().add('📝 ' + r[C['Ghi chú']]);
+  const lanh = lanhRow_(r); if (lanh) m.line().add(lanh, RB);                     // v33
   const cb = canhBaoTB_(r);
   if (cb) cb.split('\n').forEach(x => m.line().add(x, B));
   m.line().add('👤 ' + r[C['Số thẻ']] + ' - ' + r[C['Họ tên người yêu cầu']] + ' · ' + Utilities.formatDate(r[1], TZ, 'HH:mm dd/MM'));
@@ -3059,9 +3070,11 @@ function lichTrucMap_() {
   const giu = [-1, 0, 1].map(k => Utilities.formatDate(new Date(now.getTime() + k * 86400e3), TZ, 'yyyy-MM-dd'));
   const map = {};
   ds.forEach(x => {
-    if (giu.indexOf(x.date) < 0 || ['C3', 'C4'].indexOf(x.shift) < 0) return;
-    const p = phanTichViTri_(x.position); if (!p.ten || !p.cau.length) return;
-    (map[x.date + '|' + x.shift] = map[x.date + '|' + x.shift] || []).push({ ten: p.ten, cau: p.cau, vt: String(x.position).trim(), kip: x.kip });
+    if (giu.indexOf(x.date) < 0 || ['C1', 'C2', 'C3', 'C4'].indexOf(x.shift) < 0) return;   // v32f: thêm C1 (08:00–15:30), C2 (22:00–06:00 hôm sau)
+    const p = phanTichViTri_(x.position); if (!p.ten) return;
+    const k = x.date + '|' + x.shift; map[k] = map[k] || [];
+    if (p.cau.length) map[k].push({ ten: p.ten, cau: p.cau, vt: String(x.position).trim(), kip: x.kip });
+    ghiChuViTri_(x.notes).forEach(g => map[k].push({ ten: p.ten, cau: g.cau, vt: String(x.position).trim() + ' · ghi chú: ' + String(x.notes).trim(), kip: x.kip, tu: g.tu, den: g.den, gc: true }));   // v32e
   });
   try { cache.put(ck, JSON.stringify(map), 1800); } catch (e) { }
   return map;
@@ -3071,8 +3084,12 @@ function phanTichViTri_(s) {
   s = String(s || '').replace(/^\s*\d+\.\s*/, '').replace(/\b[cC][1-4]\b/g, ' ');
   const m = s.match(/\d/); const ten = (m ? s.slice(0, m.index) : s).replace(/(trực|truc)?\s*(cầu|cau)?\s*[-–,;:/]*\s*$/i, '').replace(/\s+(trực|cầu)\s*$/i, '').trim()
     .replace(/[-–,;:/]+$/, '').trim().split(/\s+/).filter(Boolean).map(w => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1)).join(' ');
-  const cau = (m ? s.slice(m.index) : '').match(/\d{1,2}/g) || [];
-  return { ten, cau: cau.map(Number).filter(n => n >= 1 && n <= 60) };
+  const cau = [], them = n => { if (n >= 1 && n <= 60 && cau.indexOf(n) < 0) cau.push(n); };
+  (m ? s.slice(m.index) : '').replace(/(\d{1,2})\s*(?:-|–|—|đến|den|→)\s*(\d{1,2})/gi, (x, a, b) => {      // v32d: "02-08" = cầu 02 → 08 (trước đây chỉ lấy 02 và 08)
+    a = +a; b = +b; if (b > a && b - a <= 15) { them(a); CAU_T2.concat([41, 42, 43, 44, 45, 46, 47, 48, 49]).filter(c => c > a && c < b).sort((p, q) => p - q).forEach(them); them(b); } else { them(a); them(b); }
+    return ' ';
+  }).replace(/\d{1,2}/g, n => { them(+n); return ''; });
+  return { ten, cau };
 }
 function caPhieu_(r) {
   const g = khungGio_(r, ngayPhieu_(r)); let t = g ? g.tu : null;
@@ -3088,11 +3105,34 @@ function timNVViTri_(r) {
   const api = timNVApi_(r, cau); if (api) return api;                         // ƯU TIÊN 2: API lịch trực
   return timBanGiao_(cau, tPh);                                              // v32c: khoảng trống 07:30 / 19:30 – tạm theo lịch dán của ca trước
 }
+/** v32e – Ghi chú lịch trực kiểu "nhận 03,04 sau 15h30", "trực thêm cầu 5 từ 13h", "nhận 21-22 đến 10h00"
+ *  → [{cau:[3,4], tu: 930 (phút), den: null}]. Không ghi giờ → cả ca. */
+const CA_PHU = { C1: [480, 930], C2: [1320, 360] };   // v32f: C1 08:00–15:30 · C2 22:00–06:00 hôm sau (phút trong ngày)
+function ghiChuViTri_(s) {
+  s = String(s || ''); const out = [];
+  const re = /(nhận|nhan|thêm|them|kiêm|kiem|trực|truc|hỗ trợ|ho tro|sang|chuyển|chuyen)\s*(?:thêm)?\s*(?:cầu|cau|vị trí|vt)?\s*((?:\d{1,2}\s*(?:[,;\/&+\-–]|và|\s)\s*)*\d{1,2})((?:\s*(?:sau|từ|tu|đến|den|trước|truoc|tới|toi)\s*\d{1,2}\s*(?:[h:g.]\s*\d{0,2})?)*)/gi;
+  let m; const phut = t => { const q = t.match(/(\d{1,2})\s*(?:[h:g.]\s*(\d{0,2}))?/); return q ? +q[1] * 60 + (+q[2] || 0) : null; };
+  while ((m = re.exec(s))) {
+    const cau = phanTichViTri_('x ' + m[2]).cau; if (!cau.length) continue;
+    const a = (m[3].match(/(?:sau|từ|tu)\s*\d{1,2}\s*(?:[h:g.]\s*\d{0,2})?/i) || [])[0], b = (m[3].match(/(?:đến|den|trước|truoc|tới|toi)\s*\d{1,2}\s*(?:[h:g.]\s*\d{0,2})?/i) || [])[0];
+    out.push({ cau, tu: a ? phut(a.replace(/^\D+/, '')) : null, den: b ? phut(b.replace(/^\D+/, '')) : null });
+  }
+  return out;
+}
 function timNVApi_(r, cau) {
   if (!P_('LICH_TRUC_KEY')) return null;
-  const k = caPhieu_(r), ds = (lichTrucMap_()[k.ngay + '|' + k.ca] || []);   // v30: 12B → NV trực cầu 12
-  const nv = ds.find(x => x.cau[0] === cau) || ds.find(x => x.cau.indexOf(cau) >= 0);
-  return nv ? { ten: nv.ten, vt: nv.vt, ca: k.ca, ngay: k.ngay } : null;
+  const k = caPhieu_(r), g0 = khungGio_(r, ngayPhieu_(r)), t = new Date(g0 ? g0.tu : Date.now()), ph = t.getHours() * 60 + t.getMinutes();
+  const trong = x => (x.tu == null || ph >= x.tu || (k.ca === 'C4' && ph < GIAO_CA[0] && x.tu > GIAO_CA[0])) && (x.den == null || ph < x.den);
+  const all = (lichTrucMap_()[k.ngay + '|' + k.ca] || []).filter(trong), gc = all.filter(x => x.gc && x.cau.indexOf(cau) >= 0);
+  if (gc.length) return { ten: gc[0].ten, vt: gc[0].vt, ca: k.ca, ngay: k.ngay };        // ghi chú nhận thêm cầu (đúng giờ) được ưu tiên hơn vị trí gốc
+  // v32f: ca phụ đang trong giờ – C1 08:00–15:30 (ngày phiếu), C2 22:00–06:00 (sáng hôm sau thuộc ngày hôm trước)
+  const map = lichTrucMap_(), ymd = d => Utilities.formatDate(d, TZ, 'yyyy-MM-dd'), phu = [];
+  if (ph >= CA_PHU.C1[0] && ph < CA_PHU.C1[1]) phu.push([ymd(t), 'C1']);
+  if (ph >= CA_PHU.C2[0]) phu.push([ymd(t), 'C2']); else if (ph < CA_PHU.C2[1]) phu.push([ymd(new Date(t.getTime() - 86400e3)), 'C2']);
+  const ds = all.filter(x => !x.gc).map(x => Object.assign({ ca: k.ca, ngay: k.ngay }, x));   // v30: 12B → NV trực cầu 12
+  phu.forEach(([n, c]) => (map[n + '|' + c] || []).filter(x => trong(x)).forEach(x => { if (!x.gc || x.cau.indexOf(cau) >= 0) ds.push(Object.assign({ ca: c, ngay: n }, x)); }));
+  const nv = ds.find(x => x.cau[0] === cau) || ds.find(x => x.cau.indexOf(cau) >= 0);    // ai nhận cầu đó đầu tiên được ưu tiên
+  return nv ? { ten: nv.ten, vt: nv.vt, ca: nv.ca, ngay: nv.ngay } : null;
 }
 /** v32c – Khoảng trống giao ca: lịch dán của ca trước vừa hết hạn (≤ BAN_GIAO_PHUT, mặc định 30'), ca mới chưa có lịch dán & API
  *  → tạm phân theo lịch ca trước, ghi rõ "ca trước – bàn giao". Đặt BAN_GIAO_PHUT = 0 để tắt. */
@@ -3298,3 +3338,78 @@ function guiLinkMoMayNoiBo() {
   m.line().add('⚠️ Link nội bộ Đội CA – không chuyển tiếp ra ngoài.', ['b', DO]);
   const ok = sendNoiBo_(m); console.log('Đã gửi link mở máy nội bộ: ' + ok);
 }
+
+
+/* ======================= 21. CẢNH BÁO PCA KHI TRỜI LẠNH (v33 – 31/12/2026) =======================
+ * Nhiệt độ môi trường < PCA_NGUONG (mặc định 15°C): PCA không chạy được máy nén, chỉ chạy quạt gió → báo hãng cân nhắc khi order khí.
+ * Nguồn: (1) Trực Đội nhập tay nhiệt độ thực tế trong app (hiệu lực ND_GIO giờ, mặc định 6) → (2) dự báo Open-Meteo theo giờ tại Nội Bài.
+ * Xét nhiệt độ THẤP NHẤT trong khung giờ cấp khí. Property: PCA_NGUONG, ND_TAY (do app ghi), ND_TAT = 1 để tắt cảnh báo. */
+const ND_TOA_DO = { lat: 21.2187, lon: 105.8042 };   // Cảng HKQT Nội Bài
+const pcaNguong_ = () => { const v = parseFloat(P_('PCA_NGUONG')); return isNaN(v) ? 15 : v; };
+function nhietDoOpenMeteo_() {
+  const c = CacheService.getScriptCache(), hit = c.get('ND_OM'); if (hit) return JSON.parse(hit);
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + ND_TOA_DO.lat + '&longitude=' + ND_TOA_DO.lon +
+    '&hourly=temperature_2m&timezone=Asia%2FBangkok&past_days=1&forecast_days=3';
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('Open-Meteo HTTP ' + res.getResponseCode());
+  const js = JSON.parse(res.getContentText()), h = js.hourly || {}, o = {};
+  (h.time || []).forEach((t, i) => { if (h.temperature_2m[i] != null) o[t] = h.temperature_2m[i]; });   // khóa 'yyyy-MM-ddTHH:00' giờ VN
+  try { c.put('ND_OM', JSON.stringify(o), 1800); } catch (e) { }
+  return o;
+}
+/** Nhiệt độ thấp nhất trong [tu, den] (Date). Trả {t, nguon} hoặc null */
+function nhietDo_(tu, den) {
+  if (String(P_('ND_TAT') || '') === '1') return null;
+  const ms = v => { if (v instanceof Date) return v.getTime(); const x = String(v || ''); let m = x.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);   // v33a: nhận cả chuỗi giờ
+    if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime(); m = x.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})/);
+    return m ? new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]).getTime() : null; };
+  const a = ms(tu) || Date.now(), b0 = ms(den), b = b0 && b0 > a ? b0 : a;
+  try { const m = JSON.parse(P_('ND_TAY') || 'null');
+    if (m && a <= m.den && b >= m.luc && Date.now() <= m.den) return { t: m.t, nguon: 'nhập tay ' + Utilities.formatDate(new Date(m.luc), TZ, 'HH:mm dd/MM') + (m.nguoi ? ' – ' + m.nguoi : '') };
+  } catch (e) { }
+  // v33a: khung giờ bắt đầu trong vòng 2 giờ tới → nhiệt độ ĐO THỰC TẾ tại sân bay (METAR VVNB); phần sau 2 giờ → dự báo
+  const now = Date.now(), moc = now + 2 * 3600e3; let me = null;
+  if (a <= moc) { try { me = metarVVNB_(); } catch (e) { console.error('METAR: ' + e); } }
+  let om = null, min = null; const duBao = (x, y) => { try { om = om || nhietDoOpenMeteo_(); } catch (e) { console.error('Open-Meteo: ' + e); return; }
+    for (let t = Math.floor(x / 3600e3) * 3600e3; t <= y; t += 3600e3) { const v = om[Utilities.formatDate(new Date(t), TZ, "yyyy-MM-dd'T'HH:00")]; if (v != null && (min == null || v < min)) min = v; } };
+  if (me) {
+    if (b > moc) duBao(moc, b);
+    const r = { t: me.t, nguon: 'đo tại sân bay Nội Bài – METAR ' + me.gio };
+    if (min != null && min < me.t) return { t: Math.round(min * 10) / 10, nguon: 'dự báo thời tiết Open-Meteo (hiện đo ' + me.t + '°C – METAR ' + me.gio + ')' };
+    return r;
+  }
+  duBao(a, b);
+  return min == null ? null : { t: Math.round(min * 10) / 10, nguon: 'dự báo thời tiết Open-Meteo' };
+}
+/** v33a – Bản tin METAR sân bay Nội Bài (VVNB) – nhiệt độ đo thực tế, 30 phút/lần (aviationweather.gov). Bỏ nếu cũ quá 90 phút. */
+function metarVVNB_() {
+  const c = CacheService.getScriptCache(), hit = c.get('ND_METAR'); if (hit) return JSON.parse(hit);
+  const res = UrlFetchApp.fetch('https://aviationweather.gov/api/data/metar?ids=VVNB&format=json', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('METAR HTTP ' + res.getResponseCode());
+  const x = (JSON.parse(res.getContentText() || '[]') || [])[0]; if (!x || x.temp == null || !x.obsTime) return null;
+  const ms = x.obsTime * 1000; if (Date.now() - ms > 90 * 60e3) return null;
+  const o = { t: +x.temp, gio: Utilities.formatDate(new Date(ms), TZ, 'HH:mm'), raw: x.rawOb || '' };
+  try { c.put('ND_METAR', JSON.stringify(o), 600); } catch (e) { }
+  return o;
+}
+function nhietDoAPI_(d) {
+  try { const nd = nhietDo_(dt_(d.tu), dt_(d.den)); if (!nd) return { ok: true, t: null };
+    return { ok: true, t: nd.t, nguon: nd.nguon, nguong: pcaNguong_(), lanh: nd.t < pcaNguong_() };
+  } catch (e) { console.error('Nhiệt độ: ' + e); return { ok: true, t: null, loi: String(e.message || e) }; }
+}
+function ndTay_(d, nguoi) {
+  const t = parseFloat(String(d.t).replace(',', '.')); if (isNaN(t) || t < -10 || t > 50) return { ok: false, error: 'Nhiệt độ không hợp lệ (−10…50°C).' };
+  const gio = Math.min(12, Math.max(1, +d.gio || +(P_('ND_GIO') || 6))), luc = Date.now();
+  PropertiesService.getScriptProperties().setProperty('ND_TAY', JSON.stringify({ t, luc, den: luc + gio * 3600e3, nguoi }));
+  try { sendNoiBo_('🌡️ ' + nguoi + ' cập nhật nhiệt độ thực tế sân đỗ: ' + t + '°C (hiệu lực ' + gio + ' giờ)' + (t < pcaNguong_() ? ' – dưới ' + pcaNguong_() + '°C: phiếu PCA sẽ được cảnh báo chỉ chạy quạt gió.' : '.')); } catch (e) { }
+  return { ok: true, t, den: Utilities.formatDate(new Date(luc + gio * 3600e3), TZ, 'HH:mm dd/MM') };
+}
+function ndXoa_(nguoi) { PropertiesService.getScriptProperties().deleteProperty('ND_TAY'); console.log('Xóa nhiệt độ nhập tay – ' + nguoi); return { ok: true }; }
+/** Dòng cảnh báo cho bản tin (đọc từ Lịch sử phiếu) */
+function lanhRow_(r) {
+  const m = String(r[C['Lịch sử']] || '').match(/🌡️ (-?[\d.]+)°C \([^)]*\)[^\n]*/);
+  return m ? '🌡️ ' + m[1] + '°C (dưới ' + pcaNguong_() + '°C) – PCA KHÔNG chạy máy nén, chỉ chạy QUẠT GIÓ' + (/đã xác nhận/.test(m[0]) ? ' · người gửi đã xác nhận vẫn yêu cầu' : '') : '';
+}
+/** Chạy tay: xem nhiệt độ đo thực tế (METAR) + dự báo 12 giờ tới */
+function xemNhietDo() {
+  try { const me = metarVVNB_(); console.log('METAR VVNB: ' + (me ? me.t + '°C lúc ' + me.gio + ' – ' + me.raw : 'không có / quá cũ')); } catch (e) { console.log('METAR lỗi: ' + e); } const om = nhietDoOpenMeteo_(); for (let k = 0; k < 12; k++) { const t = new Date(Date.now() + k * 3600e3), key = Utilities.formatDate(t, TZ, "yyyy-MM-dd'T'HH:00"); console.log(key + ' → ' + om[key] + '°C'); } }
