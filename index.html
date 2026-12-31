@@ -1308,14 +1308,15 @@ if(/^#st\b/.test(location.hash)) setTimeout(()=>{ openStaffTab(); if(stKey()) to
 <script>
 /* v33: CẢNH BÁO PCA KHI TRỜI LẠNH – nhiệt độ < ngưỡng (mặc định 15°C) → PCA chỉ chạy quạt gió, không chạy máy nén */
 let lanhInfo=null, lanhT=null, lanhKey="";
-const ndEn=n=>/METAR/.test(n)?"measured at Noi Bai airport, "+(n.match(/METAR \d\d:\d\d/)||["METAR"])[0]:/nhập tay/.test(n)?"measured on apron":"weather forecast";
+const ndEn=n=>/THỬ/.test(n)?"TEST MODE – this device only":/METAR/.test(n)?"measured at Noi Bai airport, "+(n.match(/METAR \d\d:\d\d/)||["METAR"])[0]:/nhập tay/.test(n)?"measured on apron":"weather forecast";
 function kiemLanh(){ clearTimeout(lanhT); lanhT=setTimeout(kiemLanhNgay,400); }
 async function kiemLanhNgay(){
   const box=$("lanh_khi"); if(!box) return;
   const tu=$("tu_khi")&&$("tu_khi").value, den=$("den_khi")&&$("den_khi").value;
   if(!chosen("khi")||!tu){ box.style.display="none"; lanhInfo=null; lanhKey=""; return; }
   const key=tu+"|"+den; if(key===lanhKey&&lanhInfo) return; lanhKey=key;
-  const r=await api({action:"nhietDo",tu,den}).catch(()=>null); if(key!==lanhKey) return;
+  const ndT=(location.search.match(/[?&]ndtest=(-?[\d.]+)/)||[])[1];   // v33b: CHẾ ĐỘ THỬ – chỉ hiển thị trên máy này, không ảnh hưởng phiếu thật
+  const r=ndT!=null?{ok:true,t:+ndT,nguon:"CHẾ ĐỘ THỬ – chỉ hiện trên máy này",nguong:15,lanh:+ndT<15}:await api({action:"nhietDo",tu,den}).catch(()=>null); if(key!==lanhKey) return;
   lanhInfo=r&&r.ok&&r.t!=null?r:null;
   if(!lanhInfo){ box.style.display="none"; return; }
   const en=LANG==="en";
